@@ -289,6 +289,33 @@ void main() {
     expect(rect.bottom, lessThanOrEqualTo(800));
   });
 
+  testWidgets('索引点段内某天：回首页先展开那段再滚过去', (tester) async {
+    final controller = await make();
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final end = today.subtract(const Duration(days: 1));
+    final start = today.subtract(const Duration(days: 3));
+    await controller.addLog(start: start, end: end, text: '段正文');
+    await controller.setDailyNote(end, '段内那句');
+    controller.markPanelUnavailable();
+    await tester.binding.setSurfaceSize(const Size(400, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(testApp(home: AndroidShell(controller: controller)));
+    await tester.pumpAndSettle();
+
+    // 首页的月份节头（段卡落在这个月）→ 索引。
+    await tester.tap(find.textContaining('${end.month} 月 · ').first);
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(ValueKey('index-day-${end.year}-${end.month}-${end.day}')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('启行'), findsOneWidget);
+    expect(find.text('段内那句'), findsOneWidget,
+        reason: '段内那天没有日行，首页要先展开段卡再滚到那一行');
+  });
+
   testWidgets('壳：详情里点任务 → 面板不可用就开抽屉定位', (tester) async {
     final controller = await make();
     final now = DateTime.now();

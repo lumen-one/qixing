@@ -53,7 +53,7 @@ void main() {
   int drawerPage(WidgetTester tester) =>
       DefaultTabController.of(tester.element(find.byType(TabBarView))).index;
 
-  testWidgets('设置页没有『侧边栏』FAB（v1.31 撤掉的那颗）', (tester) async {
+  testWidgets('首页没有『侧边栏』FAB（v1.31 撤掉的那颗）', (tester) async {
     await pumpShell(tester);
 
     final scaffold = tester.widget<Scaffold>(find.byType(Scaffold).first);
