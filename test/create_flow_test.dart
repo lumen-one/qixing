@@ -14,9 +14,10 @@ import 'test_app.dart';
 
 /// 新建流程（ui-interaction.md §5.1）：**先问什么时候，再填内容**。
 ///
-/// 锁三条边界：『+』不再跳过日期直接落三无（那是它以前的默认态）；第 1 页是
-/// 月历，点某天即落定、没有『确定』；『不排期』仍能建成长期任务——这条显式
-/// 入口断了，桌面上就没有建三无的路（快记只在系统级悬浮把手）。
+/// 锁四条边界：『+』不再跳过日期直接落三无（那是它以前的默认态）；第 1 页是
+/// 月历，点某天先弹时刻、确定才翻页；时刻取消退回月历（不替人拍 18:00）；
+/// 『不排期』仍能建成长期任务——这条显式入口断了，桌面上就没有建三无的路
+/// （快记只在系统级悬浮把手）。
 void main() {
   Future<AppController> pumpShell(WidgetTester tester,
       {ScheduleMode mode = ScheduleMode.manual,
@@ -66,6 +67,14 @@ void main() {
   Finder dayCell(DateTime d) =>
       find.byKey(ValueKey('day-${d.year}-${d.month}-${d.day}'));
 
+  /// 点某天 + 在时刻弹层里点『确定』（初值即默认整点）。
+  Future<void> tapDay(WidgetTester tester, DateTime d) async {
+    await tester.tap(dayCell(d));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, '确定'));
+    await tester.pumpAndSettle();
+  }
+
   testWidgets('点「+」先问什么时候：月历在，标题框还没出现', (tester) async {
     await pumpShell(tester);
     await openCreateFlow(tester);
@@ -76,12 +85,55 @@ void main() {
     expect(find.widgetWithText(TextButton, '不排期'), findsOneWidget);
   });
 
+  testWidgets('点某天先弹时刻：标题带日期，确定才翻页', (tester) async {
+    await pumpShell(tester);
+    await openCreateFlow(tester);
+
+    final today = DateTime.now();
+    await tester.tap(dayCell(today));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('几点？'), findsOneWidget,
+        reason: '滚轮盖住了月历，标题得说清是哪天');
+    expect(find.textContaining(RegExp(r'^\d+-\d+ 周')),
+        findsOneWidget);
+    expect(find.text('标题'), findsNothing, reason: '时刻没定之前还是不问内容');
+    expect(
+      find.descendant(
+          of: find.byType(ListWheelScrollView), matching: find.text('18')),
+      findsOneWidget,
+      reason: '截止型默认落 18:00（月历里也有个 18 号，得限定在滚轮里）',
+    );
+
+    await tester.tap(find.widgetWithText(FilledButton, '确定'));
+    await tester.pumpAndSettle();
+    expect(find.text('标题'), findsOneWidget);
+    expect(find.textContaining('18:00'), findsWidgets);
+  });
+
+  testWidgets('时刻取消：退回月历，那天仍高亮，不替人拍默认值', (tester) async {
+    await pumpShell(tester);
+    await openCreateFlow(tester);
+
+    final today = DateTime.now();
+    await tester.tap(dayCell(today));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(TextButton, '取消'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('什么时候？'), findsOneWidget, reason: '还在第 1 页');
+    expect(find.text('标题'), findsNothing);
+    final cell = tester.widget<Text>(
+      find.descendant(of: dayCell(today), matching: find.text('${today.day}')),
+    );
+    expect(cell.style?.color, Colors.white, reason: '取消后那天仍是选中的');
+  });
+
   testWidgets('点今天那格：日期落 18:00，填完标题即建', (tester) async {
     final controller = await pumpShell(tester);
     await openCreateFlow(tester);
 
-    await tester.tap(dayCell(DateTime.now()));
-    await tester.pumpAndSettle();
+    await tapDay(tester, DateTime.now());
 
     expect(find.text('标题'), findsOneWidget);
     // 只认日期行本身（「截止型」也是含"截止"的文本）
@@ -103,13 +155,12 @@ void main() {
         reason: '新建的『闹钟』默认关：普通提醒本来就有声（§7.0）');
   });
 
-  testWidgets('切『开始型』：时刻跟着换成 12:00，日期不动', (tester) async {
+  testWidgets('切『开始型』：时刻不被改掉（时刻已经由弹层定过）', (tester) async {
     final controller = await pumpShell(tester);
     await openCreateFlow(tester);
 
     final today = DateTime.now();
-    await tester.tap(dayCell(today));
-    await tester.pumpAndSettle();
+    await tapDay(tester, today);
     expect(find.textContaining('18:00'), findsWidgets);
 
     await tester.tap(find.text('开始型'));
@@ -117,8 +168,9 @@ void main() {
 
     expect(find.textContaining(RegExp(r'^开始 \d')), findsOneWidget,
         reason: '日期行的文案跟着类型走');
-    expect(find.text('12:00'), findsOneWidget);
-    expect(find.textContaining('18:00'), findsNothing);
+    expect(find.textContaining('18:00'), findsWidgets,
+        reason: '时刻不因切类型而变');
+    expect(find.text('12:00'), findsNothing);
 
     await tester.enterText(find.byType(TextField).first, '开会');
     await tester.pumpAndSettle();
@@ -127,7 +179,7 @@ void main() {
 
     final task = controller.tasks.single;
     expect(task.type.name, 'fixed');
-    expect(task.deadline, DateTime(today.year, today.month, today.day, 12));
+    expect(task.deadline, DateTime(today.year, today.month, today.day, 18));
   });
 
   // 问多少由档位与开关决定（§5.1 / §7.0）：新建表单按档位裁行，重要度另看
@@ -136,8 +188,7 @@ void main() {
   testWidgets('无排序档只问标题和日期：工时与重要度不出现，闹钟照摆', (tester) async {
     await pumpShell(tester); // 新装默认 = 无排序
     await openCreateFlow(tester);
-    await tester.tap(dayCell(DateTime.now()));
-    await tester.pumpAndSettle();
+    await tapDay(tester, DateTime.now());
 
     expect(find.text('工作强度'), findsNothing);
     expect(find.text('重要度'), findsNothing);
@@ -147,8 +198,7 @@ void main() {
   testWidgets('标准档多问工时；截止型不摆闹钟（走软提醒）', (tester) async {
     await pumpShell(tester, mode: ScheduleMode.standard);
     await openCreateFlow(tester);
-    await tester.tap(dayCell(DateTime.now()));
-    await tester.pumpAndSettle();
+    await tapDay(tester, DateTime.now());
 
     expect(find.text('工作强度'), findsOneWidget);
     expect(find.text('重要度'), findsNothing);
@@ -159,8 +209,7 @@ void main() {
   testWidgets('标准档切开始型：闹钟那一行出现', (tester) async {
     await pumpShell(tester, mode: ScheduleMode.standard);
     await openCreateFlow(tester);
-    await tester.tap(dayCell(DateTime.now()));
-    await tester.pumpAndSettle();
+    await tapDay(tester, DateTime.now());
 
     expect(find.text('闹钟'), findsNothing);
     await tester.tap(find.text('开始型'));
@@ -171,21 +220,19 @@ void main() {
   testWidgets('打开『问重要度』才问；截止型仍不摆闹钟', (tester) async {
     await pumpShell(tester, mode: ScheduleMode.standard, askImportance: true);
     await openCreateFlow(tester);
-    await tester.tap(dayCell(DateTime.now()));
-    await tester.pumpAndSettle();
+    await tapDay(tester, DateTime.now());
 
     expect(find.text('工作强度'), findsOneWidget);
     expect(find.text('重要度'), findsOneWidget);
     expect(find.text('闹钟'), findsNothing);
   });
 
-  testWidgets('『改日期』退回月历，已选那天保持高亮', (tester) async {
+  testWidgets('『改日期』退回月历：那天保持高亮，再点只换日不再弹时刻', (tester) async {
     await pumpShell(tester);
     await openCreateFlow(tester);
 
     final today = DateTime.now();
-    await tester.tap(dayCell(today));
-    await tester.pumpAndSettle();
+    await tapDay(tester, today);
     await tester.enterText(find.byType(TextField).first, '写周报');
     await tester.pumpAndSettle();
 
@@ -198,15 +245,28 @@ void main() {
       find.descendant(of: dayCell(today), matching: find.text('${today.day}')),
     );
     expect(cell.style?.color, Colors.white, reason: '回月历时那天仍是选中的');
+
+    final other = today.day == 1
+        ? today.add(const Duration(days: 1))
+        : DateTime(today.year, today.month, 1);
+    await tester.tap(dayCell(other));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('几点？'), findsNothing,
+        reason: '『改日期』只换日：时刻已经定过，不再弹一层');
+    expect(find.textContaining('18:00'), findsWidgets,
+        reason: '换日沿用原来那一刻');
+    expect(find.text('写周报'), findsOneWidget, reason: '已填的标题不丢');
   });
 
-  testWidgets('『不排期』建成长期任务：无截止、不估工时', (tester) async {
-    final controller = await pumpShell(tester);    await openCreateFlow(tester);
+  testWidgets('『不排期』建成长期任务：无截止、不估工时、不弹时刻', (tester) async {
+    final controller = await pumpShell(tester);
+    await openCreateFlow(tester);
 
     await tester.tap(find.widgetWithText(TextButton, '不排期'));
     await tester.pumpAndSettle();
 
     expect(find.text('不排期（散件）'), findsOneWidget);
+    expect(find.textContaining('几点？'), findsNothing, reason: '没有日期可配');
 
     await tester.enterText(find.byType(TextField).first, '学一门外语');
     await tester.pumpAndSettle();

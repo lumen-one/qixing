@@ -143,7 +143,8 @@ class _CalendarDialogState extends State<_CalendarDialog> {
     await widget.controller.createTask(
       title: text,
       type: type,
-      // 时刻跟着类型走（截止 18:00 / 开始 12:00），与新建流程同一处默认值。
+      // 时刻跟着类型走（截止 18:00 / 开始 12:00）——这一行不问时刻，落点只能
+      // 取默认；默认值仍与新建流程那颗滚轮的起点同一处（[atDefaultHour]）。
       deadline: atDefaultHour(day, type),
     );
     if (!mounted) return;

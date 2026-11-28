@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../domain/routine.dart' show weekdayLabels;
 import '../../domain/task.dart';
 import '../app_controller.dart';
 import '../theme.dart';
@@ -14,10 +15,14 @@ import 'time_pick.dart';
 ///
 /// 日期不再是表单里的一行档位：绝大多数任务都有日期，把它挪到第一步，
 /// 剩下的类型/工时/重要度才落进表单。两页住同一个 sheet 里——
-/// 选完日期原地切页，不另弹一层。
+/// 选完日期原地切页，不另弹一层；只有时刻那一层是往上叠的时间滚轮（与编辑
+/// 页改时刻同一颗 [pickTime]）。
 ///
-/// 第 1 页是月历（与日历弹窗共用 [MonthCalendar]，这里不打点）：点某天即
-/// 落定，没有『确定』这一步——日期在第 2 页仍然看得见、改得动。
+/// 第 1 页是月历（与日历弹窗共用 [MonthCalendar]，这里不打点）：点某天先问
+/// 几点，确定才翻到第 2 页。时刻不设隐式默认——18:00 只是滚轮的起点，得
+/// 人点一下『确定』；取消就退回月历，那天保持高亮。
+/// 日期与时刻在第 2 页仍然看得见、改得动——『改日期』回月历只换日，沿用
+/// 已经定下的时刻。
 /// 『不排期』从"第四档"挪到标题行右侧，仍然是要显式点一下的那一档。
 ///
 /// 呈现仍是**从底部升起的横带**（不是详情卡那种居中卡片）：它比详情卡大
@@ -55,6 +60,11 @@ class _CreateFlowSheetState extends State<_CreateFlowSheet> {
 
   /// true = 第 1 页（挑日期），false = 第 2 页（填内容）。
   bool _pickingWhen = true;
+
+  /// 时刻问过没有：问过之后『改日期』只换日，不再弹一次——那一步要改的是
+  /// 哪天，不是几点。
+  bool _timeAsked = false;
+
   // 初值读设置里的『新任务默认开闹钟』——默认是关（普通提醒本来就响）。
   late TaskFormValue _value =
       TaskFormValue(alarm: widget.controller.settings.defaultTaskAlarm);
@@ -72,23 +82,42 @@ class _CreateFlowSheetState extends State<_CreateFlowSheet> {
   }
 
   /// 落定日期并翻到表单页。[when] 为 null = 不排期。
-  ///
-  /// 时刻手改过的，换日期时连着时刻一起带过去；没改过的取该类型的默认整点
-  /// （截止 18:00 / 开始 12:00）。
   void _enterForm(DateTime? when) {
-    var at = when;
-    if (when != null && _value.timePinned && _value.deadline != null) {
-      final prev = _value.deadline!;
-      at = DateTime(when.year, when.month, when.day, prev.hour, prev.minute);
-    }
     setState(() {
-      _value = _value.copyWith(deadline: at, longTerm: at == null);
-      _picked = at;
+      _value = _value.copyWith(deadline: when, longTerm: when == null);
+      _picked = when;
       _pickingWhen = false;
     });
   }
 
-  /// 改时刻：弹时间选择器，落定即钉住——之后再切类型不跟着换。
+  /// 点某天：先问几点，确定才翻页。
+  ///
+  /// 取消 = 停在月历，那天仍是高亮——时刻和日期一样，落定要人自己点，不替
+  /// 人拍 18:00 的板。问过一次之后再进来（『改日期』、或第 2 页点过时刻）
+  /// 只换日，沿用原来那一刻。
+  Future<void> _pickDay(DateTime day) async {
+    // 先高亮再弹：时间滚轮盖住下半屏时，人还得看得见自己点的是哪天。
+    setState(() => _picked = day);
+    final prev = _value.deadline;
+    if (_timeAsked && prev != null) {
+      _enterForm(
+          DateTime(day.year, day.month, day.day, prev.hour, prev.minute));
+      return;
+    }
+    final time = await pickTime(
+      context,
+      // 已经有过时刻（散件切开始型就地补的那一小时）就沿用它，别跳回 18:00。
+      initial: TimeOfDay.fromDateTime(prev ?? atDefaultHour(day, _value.type)),
+      // 滚轮盖住了月历，标题得自己说清是哪天。
+      title: '${day.month}-${day.day} 周${weekdayLabels[day.weekday - 1]} 几点？',
+    );
+    if (time == null || !mounted) return;
+    _timeAsked = true;
+    _enterForm(
+        DateTime(day.year, day.month, day.day, time.hour, time.minute));
+  }
+
+  /// 第 2 页改时刻：弹时间选择器，落定即钉住——之后切类型不跟着换。
   Future<void> _pickTime() async {
     final deadline = _value.deadline;
     if (deadline == null) return;
@@ -99,10 +128,10 @@ class _CreateFlowSheetState extends State<_CreateFlowSheet> {
     );
     if (picked == null || !mounted) return;
     setState(() {
+      _timeAsked = true;
       _value = _value.copyWith(
         deadline: DateTime(deadline.year, deadline.month, deadline.day,
             picked.hour, picked.minute),
-        timePinned: true,
       );
     });
   }
@@ -204,15 +233,14 @@ class _CreateFlowSheetState extends State<_CreateFlowSheet> {
                   child: MonthCalendar(
                     selected: _picked,
                     gridMaxHeight: gridMax,
-                    onPick: (day) =>
-                        _enterForm(atDefaultHour(day, _value.type)),
+                    onPick: _pickDay,
                   ),
                 ),
               ),
               Padding(
                 padding: const EdgeInsets.only(top: 10),
                 child: Text(
-                  '点某天，接着填内容',
+                  '点某天，选个时刻，接着填内容',
                   textAlign: TextAlign.center,
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
@@ -246,7 +274,6 @@ class _CreateFlowSheetState extends State<_CreateFlowSheet> {
             workCtrl: _workCtrl,
             autofocusTitle: true,
             onSubmit: _submit,
-            hourFollowsType: true,
             onEditTime: _pickTime,
             showWorkStrength: !mode.isManual,
             showImportance: widget.controller.askImportance,

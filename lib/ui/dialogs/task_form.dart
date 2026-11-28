@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import '../../domain/task.dart';
 import '../theme.dart';
 import '../time_format.dart';
-import 'date_pick.dart' show atDefaultHour;
 
 /// 一张表单快照：新建的第 2 页与『编辑』共用同一组字段。
 ///
@@ -24,9 +23,6 @@ class TaskFormValue {
   /// 要不要把这条**时点提醒**升级成全屏 + 持续响铃（metadata `alarm`）。
   final bool alarm;
 
-  /// 时刻被用户手动改过：此后切类型不再把它换回默认整点。
-  final bool timePinned;
-
   const TaskFormValue({
     this.title = '',
     this.description = '',
@@ -37,7 +33,6 @@ class TaskFormValue {
     // 默认关：普通提醒本来就响（通知栏 + 横幅 + 提示音），闹钟是**额外**的强度，
     // 得由人自己加。设置页的『新任务默认开闹钟』改的只是这个初值。
     this.alarm = false,
-    this.timePinned = false,
   });
 
   /// 「不排期」= 没有截止：只能是截止型散件，也没有提醒。
@@ -56,7 +51,6 @@ class TaskFormValue {
     bool? longTerm,
     int? importance,
     bool? alarm,
-    bool? timePinned,
   }) =>
       TaskFormValue(
         title: title ?? this.title,
@@ -67,7 +61,6 @@ class TaskFormValue {
         longTerm: longTerm ?? this.longTerm,
         importance: importance ?? this.importance,
         alarm: alarm ?? this.alarm,
-        timePinned: timePinned ?? this.timePinned,
       );
 }
 
@@ -94,11 +87,6 @@ class TaskFormBody extends StatelessWidget {
 
   /// 时刻本身可点开改（新建走这条）；null = 不接，时刻只是文字。
   final VoidCallback? onEditTime;
-
-  /// 切类型时把**没手动改过**的时刻换成该类型的默认整点（新建）。
-  ///
-  /// 编辑不接：已经落定的时刻不该因为改了个类型被挪走。
-  final bool hourFollowsType;
 
   /// 备注框回车：新建 = 提交，编辑 = 保存。
   final VoidCallback? onSubmit;
@@ -131,7 +119,6 @@ class TaskFormBody extends StatelessWidget {
     this.autofocusTitle = false,
     this.deadlineActions = const [],
     this.onEditTime,
-    this.hourFollowsType = false,
     this.onSubmit,
     this.showWorkStrength = true,
     this.showWorkLoad = true,
@@ -200,15 +187,10 @@ class TaskFormBody extends StatelessWidget {
           ],
           selected: {value.type},
           onSelectionChanged: (s) {
-            final type = s.first;
-            var next = value.copyWith(type: type);
-            // 时刻按类型取默认（截止 18:00、开始 12:00）；用户手动改过的时刻不动。
-            if (hourFollowsType && !value.timePinned && value.deadline != null) {
-              next = next.copyWith(
-                  deadline: atDefaultHour(value.deadline!, type));
-            }
-            // 开始型必须有确切时刻：没日期就地补一个（一小时后），
-            // 不拦着用户先去点『选时间』。
+            final next = value.copyWith(type: s.first);
+            // 时刻不因类型而变：新建的时刻在时间弹层里定过，编辑的是已经落定的。
+            // 只有一件事得补：开始型必须有确切时刻——没日期就地补一个（一小时
+            // 后），不拦着用户先去点『选时间』。
             onChanged(value.isLoose
                 ? next.copyWith(
                     deadline: DateTime.now().add(const Duration(hours: 1)))
