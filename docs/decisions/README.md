@@ -77,6 +77,7 @@
 | [2026-11-09-log-date-repick.md](2026-11-09-log-date-repick.md) | 改记录日期回日历重圈一次，保存撞车不关框 |
 | [2026-11-12-task-alarm-switch.md](2026-11-12-task-alarm-switch.md) | 闹钟是每件任务自己的开关，普通提醒一律有声 |
 | [2026-11-26-daily-digest-reminder.md](2026-11-26-daily-digest-reminder.md) | 每日收尾提醒：走站点表、只排下一次、件数只算今日页编号条目 |
+| [2026-11-28-create-time-before-form.md](2026-11-28-create-time-before-form.md) | 新建点某天先问时刻：确定才进表单，取消退回月历 |
 
 待补（都是"会被重新质疑"的取舍，按需要慢慢写）：
 
