@@ -162,6 +162,9 @@ class AppController extends ChangeNotifier {
   String? _settingsFocusRoutineId;
   int _panelCloseRequest = 0;
 
+  /// App 内"打开设置屏"的请求计数器（面板『设置』/『编辑规则』/点通知）。
+  int _settingsOpenRequest = 0;
+
   /// 本次运行里"面板不可用"的判定（ui-interaction.md §10）。
   ///
   /// 一旦置上就留到进程结束：它管的是"要不要把抽屉入口露出来"，不是实时状态。
@@ -272,6 +275,9 @@ class AppController extends ChangeNotifier {
 
   /// 侧边栏打开请求计数器（增量为"请求打开"；把手拖出/点通知都走它）。
   int get panelOpenRequest => _panelOpenRequest;
+
+  /// App 内打开设置屏的请求计数器（增量为"请求打开"）。
+  int get settingsOpenRequest => _settingsOpenRequest;
 
   /// 主线覆盖页是否打开（§6.9）。
   ///
@@ -2019,6 +2025,7 @@ class AppController extends ChangeNotifier {
 
   /// 悬浮窗把用户送进应用（"打开设置"）：关掉应用内面板、露出设置页主体。
   void openSettingsPage() {
+    _settingsOpenRequest++;
     _panelCloseRequest++;
     notifyListeners();
   }
@@ -2029,6 +2036,7 @@ class AppController extends ChangeNotifier {
   /// 装配点给它注入 [onOpenSettingsRequested]，改成"打开应用并定位"。
   void focusRoutineInSettings(String routineId) {
     _settingsFocusRoutineId = routineId;
+    _settingsOpenRequest++;
     _panelCloseRequest++;
     notifyListeners();
     onOpenSettingsRequested?.call(routineId);

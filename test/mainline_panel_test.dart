@@ -342,9 +342,11 @@ void main() {
     expect(find.text('这一段在改稿'), findsOneWidget);
     await tester.tap(find.text('11'));
     await tester.pumpAndSettle();
-    // 点某天先弹当天 sheet（日签 + 这一段的正文）：关掉它再点下面的卡片。
-    expect(find.text('今天一句话…'), findsOneWidget);
-    await tester.tap(find.text('完成'));
+    // 点某天先弹当天 sheet（日签只读 + 这一段的正文）：关掉它再点下面的卡片。
+    // 日签的书写已交给 App 首页（app-home.md），记录页只展示。
+    expect(find.text('没写'), findsOneWidget);
+    expect(find.text('今天一句话…'), findsNothing);
+    await tester.tap(find.text('关闭'));
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('这一段在改稿').last);

@@ -500,7 +500,8 @@ class _RecordPanelState extends State<RecordPanel> {
     _openDaySheet(day);
   }
 
-  /// 当天 sheet：日签可写；有记录段就带一条正文（只读，点卡片另走编辑）。
+  /// 当天 sheet：日签**只读**（App 首页/当天详情接走书写，app-home.md）；
+  /// 有记录段就带一条正文（只读，点卡片另走编辑）。
   Future<void> _openDaySheet(DateTime day) async {
     final logs = _visibleLogs();
     final index = logs.indexWhere((l) => l.covers(day));
@@ -509,7 +510,7 @@ class _RecordPanelState extends State<RecordPanel> {
       context,
       day: day,
       initial: widget.controller.noteTextOf(day),
-      onSave: (text) => widget.controller.setDailyNote(day, text),
+      readOnly: true,
       footer: segment == null
           ? null
           : _daySheetSegment(Theme.of(context), segment),

@@ -26,7 +26,8 @@ class AndroidNativeBridge {
   final StreamController<Map<String, Object?>> _events =
       StreamController<Map<String, Object?>>.broadcast();
 
-  /// 原生事件：{type: alarmFired|action|notificationTap|overlayHandleOpened, ...}
+  /// 原生事件：{type: alarmFired|action|notificationTap|overlayHandleOpened|
+  /// overlayHandleFailed|panelCollapsed, ...}
   Stream<Map<String, Object?>> get events => _events.stream;
 
   AndroidNativeBridge() {

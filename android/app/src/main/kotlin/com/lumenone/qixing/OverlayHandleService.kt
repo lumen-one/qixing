@@ -1737,6 +1737,9 @@ class OverlayHandleService : Service() {
         applyVisibility()
         if (notifyDart) notifyOverlayState()
         if (keepWarm) startPanelWarmDart()
+        // 面板里可能刚写过任务 / 日签 / 编排：主引擎的首页要看见，而它拿不到
+        // "面板收起"这个前台事件（面板盖在 App 上时 Activity 不一定 resume）。
+        NativeEventQueue.publish(applicationContext, mapOf("type" to "panelCollapsed"))
         Log.i(TAG, "overlay panel collapsed")
     }
 

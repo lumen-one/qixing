@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../app_controller.dart';
 import '../dialogs/calendar_dialog.dart';
+import '../../domain/task.dart';
 import '../panel_pages.dart';
 import '../panels/completed_panel.dart';
 import '../panels/notes_panel.dart';
@@ -15,11 +16,21 @@ import '../theme.dart';
 import '../widgets/panel_dock.dart';
 import '../widgets/reminder_listener.dart';
 import '../widgets/task_selection.dart';
+import 'app_day.dart';
+import 'app_format.dart';
+import 'app_home.dart';
+import 'app_index.dart';
 
-/// 安卓壳（§5.1 shells / ui-interaction.md §6）：
-/// - App 主体 = 设置页（"App 主体几乎不开"）；
-/// - 四页清单在**悬浮面板**里（页序见 `ui/panel_pages.dart`）；抽屉只是面板不可用
-///   时的兜底，不是并列的第二套清单；
+/// App 的四个屏（`docs/panels/app-home.md`）：首页时间流 / 当天详情 / 索引 / 设置。
+///
+/// 它**不是**面板那四页（灵感 / 今日 / 任务池 / 已完成）：两套共用同一个
+/// `AppController` 与同一份数据，但入口与交互分开。抽屉只是"面板不可用"时的兜底。
+enum _AppScreen { home, day, indexPage, settings }
+
+/// 安卓壳（§5.1 shells / ui-interaction.md §6 / app-home.md）：
+/// - App 启动落**首页时间流**；设置从右上角进，当天详情与索引从流里进；
+/// - 四页任务清单在**悬浮面板**里（页序见 `ui/panel_pages.dart`）；抽屉只是面板
+///   不可用时的兜底，不是并列的第二套清单；
 /// - **侧边栏本体只有系统级悬浮面板那一套**：贴屏把手恒开（`docs/panels/handle.md`），
 ///   **应用在前台也显示、也能拉开**（面板盖在应用上，收起回应用）；
 /// - 抽屉按 [AppController.canUsePanel] 条件化：有可用面板时没有菜单按钮、不接边缘
@@ -38,52 +49,69 @@ class AndroidShell extends StatefulWidget {
 class _AndroidShellState extends State<AndroidShell> {
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
 
+  _AppScreen _screen = _AppScreen.home;
+  DateTime? _detailDay;
+  DateTime? _indexMonth;
+
+  /// 首页的"滚到某天"请求：索引页点某天后由壳写入，首页消费一次就清。
+  final ValueNotifier<DateTime?> _homeScroll = ValueNotifier<DateTime?>(null);
+
+  int _seenSettingsRequest = 0;
+
   /// 抽屉的起手页（页序号）：平时 = 设置的默认页（§9 第 12 条），点通知定位 =
   /// 定位目标页。
   int _drawerPage = 0;
 
   /// 每开一次抽屉 +1：抽屉子树靠它换 key 重建，**每次开都从起手页开始**。
-  /// 不给 key 的话 `DefaultTabController` 的 state 会跨开合留着，第二次开还停在
-  /// 上次翻到的那页，设置里的默认页就形同虚设。
   int _drawerSeq = 0;
 
-  // 装配点/原生把手的请求（AppController 计数器）：打开抽屉、关抽屉。
+  // 装配点/原生把手的请求（AppController 计数器）：打开抽屉、关抽屉、开设置屏。
   int _seenOpenRequest = 0;
   int _seenCloseRequest = 0;
+
+  AppController get _c => widget.controller;
 
   @override
   void initState() {
     super.initState();
-    _drawerPage = defaultPanelPageIndex(widget.controller.settings);
-    widget.controller.addListener(_onChange);
-    _seenOpenRequest = widget.controller.panelOpenRequest;
-    _seenCloseRequest = widget.controller.panelCloseRequest;
+    _drawerPage = defaultPanelPageIndex(_c.settings);
+    _seenSettingsRequest = _c.settingsOpenRequest;
+    // 面板的『设置』/『编辑规则』可能在 shell 建起来之前就发了（冷启动事件）：
+    // 计数器已经 > 0 就直接落设置屏。
+    if (_c.settingsOpenRequest > 0) _screen = _AppScreen.settings;
+    _c.addListener(_onChange);
+    _seenOpenRequest = _c.panelOpenRequest;
+    _seenCloseRequest = _c.panelCloseRequest;
   }
 
   @override
   void dispose() {
-    widget.controller.removeListener(_onChange);
+    _c.removeListener(_onChange);
+    _homeScroll.dispose();
     super.dispose();
   }
 
   /// 控制器把它当"事件总线"用：原生把手的降级打开 / 点通知定位 → 开抽屉；
-  /// 『编辑规则』 → 关抽屉并留在设置页；通知按钮 → toast 反馈。
+  /// 面板『设置』/『编辑规则』 → 落设置屏；通知按钮 → toast 反馈。
   void _onChange() {
     if (!mounted) return;
-    final c = widget.controller;
     setState(() {});
-    if (c.panelCloseRequest != _seenCloseRequest) {
-      _seenCloseRequest = c.panelCloseRequest;
+    if (_c.panelCloseRequest != _seenCloseRequest) {
+      _seenCloseRequest = _c.panelCloseRequest;
       _closeDrawer();
     }
-    if (c.panelOpenRequest != _seenOpenRequest) {
-      _seenOpenRequest = c.panelOpenRequest;
+    if (_c.panelOpenRequest != _seenOpenRequest) {
+      _seenOpenRequest = _c.panelOpenRequest;
       // 定位请求是一次性的；`focusedTaskId` 会一直留着给高亮，拿它判"这次是定位"
       // 会让此后每次打开都跳回上次那条。
-      final locate = c.consumeLocateRequest();
+      final locate = _c.consumeLocateRequest();
       _openDrawer(locate: locate);
     }
-    final notice = c.consumeNotice();
+    if (_c.settingsOpenRequest != _seenSettingsRequest) {
+      _seenSettingsRequest = _c.settingsOpenRequest;
+      setState(() => _screen = _AppScreen.settings);
+    }
+    final notice = _c.consumeNotice();
     if (notice != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
@@ -96,9 +124,9 @@ class _AndroidShellState extends State<AndroidShell> {
   /// 打开抽屉。落哪一页：定位进来落目标页，其余落设置里的默认页（§9 第 12 条）
   /// ——点通知定位时按定位目标走，不被默认页盖掉。
   void _openDrawer({bool locate = false}) {
-    final target = locate
-        ? widget.controller.focusPage
-        : defaultPanelPageIndex(widget.controller.settings);
+    _unfocus();
+    final target =
+        locate ? _c.focusPage : defaultPanelPageIndex(_c.settings);
     setState(() {
       _drawerPage = target;
       _drawerSeq++;
@@ -111,25 +139,78 @@ class _AndroidShellState extends State<AndroidShell> {
   }
 
   void _closeDrawer() {
+    _unfocus();
     // 覆盖页开着就先收它（§6.9 / §6.11）：返回键不该一步把面板从覆盖页里抽走
-    widget.controller.closeMainline();
+    _c.closeMainline();
     // 速记先收（它盖在面板上，编辑态要先落盘——closeSpeedNote 自己会等）。
-    unawaited(widget.controller.closeSpeedNote());
-    widget.controller.closePlan();
+    unawaited(_c.closeSpeedNote());
+    _c.closePlan();
     if (_scaffoldKey.currentState?.isDrawerOpen ?? false) {
-      Navigator.of(context).pop();
+      // 直接关抽屉，不走 Navigator.pop：四屏的 PopScope 会把"返回"解释成回首页。
+      _scaffoldKey.currentState?.closeDrawer();
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final controller = widget.controller;
-    final canUsePanel = controller.canUsePanel;
-    return ReminderListener(
-      controller: controller,
-      child: Scaffold(
-        key: _scaffoldKey,
-        appBar: AppBar(
+  // ------------------------------------------------------------- 四屏导航
+
+  /// 换屏 / 开抽屉前先把输入焦点放掉：日签是原地编辑，失焦才落盘；不放的话
+  /// 键盘会跟着盖在下一个屏上。
+  void _unfocus() {
+    FocusManager.instance.primaryFocus?.unfocus();
+  }
+
+  void _goHome() {
+    if (_screen == _AppScreen.home) return;
+    setState(() {
+      _screen = _AppScreen.home;
+      _detailDay = null;
+    });
+  }
+
+  void _openSettings() {
+    _unfocus();
+    if (_screen == _AppScreen.settings) return;
+    setState(() => _screen = _AppScreen.settings);
+  }
+
+  void _openDetail(DateTime day) {
+    _unfocus();
+    setState(() {
+      _detailDay = day;
+      _screen = _AppScreen.day;
+    });
+  }
+
+  void _openIndex(DateTime month) {
+    _unfocus();
+    setState(() {
+      _indexMonth = month;
+      _screen = _AppScreen.indexPage;
+    });
+  }
+
+  /// 索引页点某天：回首页并滚到那天（首页自己展开段 / 找最近一条）。
+  void _onPickDay(DateTime day) {
+    _unfocus();
+    setState(() => _screen = _AppScreen.home);
+    _homeScroll.value = day;
+  }
+
+  /// 当天详情里点任务：先让悬浮面板定位；没有可用面板才回落抽屉。
+  Future<void> _openTask(Task task) async {
+    if (await _c.expandOverlay(focusTaskId: task.id)) return;
+    if (!mounted) return;
+    setState(() => _screen = _AppScreen.home);
+    _c.locateTask(task.id);
+  }
+
+  // ------------------------------------------------------------- 壳
+
+  PreferredSizeWidget _appBar(BuildContext context) {
+    final canUsePanel = _c.canUsePanel;
+    switch (_screen) {
+      case _AppScreen.home:
+        return AppBar(
           title: const Text('启行'),
           // 不能让 AppBar 自己按"有 drawer"补一颗菜单：抽屉在面板可用时也要挂在
           // 树上（程序化兜底），但入口不该出现。leading 由这里显式决定。
@@ -141,16 +222,113 @@ class _AndroidShellState extends State<AndroidShell> {
                   icon: const Icon(Icons.menu),
                   onPressed: _openDrawer,
                 ),
+          actions: [
+            IconButton(
+              tooltip: '设置',
+              icon: const Icon(Icons.settings_outlined),
+              onPressed: _openSettings,
+            ),
+          ],
+        );
+      case _AppScreen.day:
+        return AppBar(
+          title: Text(_detailDay == null ? '当天' : dayTitle(_detailDay!)),
+          automaticallyImplyLeading: false,
+          leading: IconButton(
+            tooltip: '返回',
+            icon: const Icon(Icons.arrow_back),
+            onPressed: _goHome,
+          ),
+        );
+      case _AppScreen.indexPage:
+        return AppBar(
+          title: const Text('索引'),
+          automaticallyImplyLeading: false,
+          leading: IconButton(
+            tooltip: '返回',
+            icon: const Icon(Icons.arrow_back),
+            onPressed: _goHome,
+          ),
+        );
+      case _AppScreen.settings:
+        return AppBar(
+          title: const Text('设置'),
+          automaticallyImplyLeading: false,
+          leading: IconButton(
+            tooltip: '返回',
+            icon: const Icon(Icons.arrow_back),
+            onPressed: _goHome,
+          ),
+        );
+    }
+  }
+
+  Widget _screenBody(BuildContext context) {
+    switch (_screen) {
+      case _AppScreen.home:
+        return const SizedBox.shrink();
+      case _AppScreen.day:
+        final day = _detailDay;
+        if (day == null) return const SizedBox.shrink();
+        return AppDayDetail(
+          controller: _c,
+          day: day,
+          onTaskTap: _openTask,
+        );
+      case _AppScreen.indexPage:
+        return AppIndex(
+          controller: _c,
+          initialMonth: _indexMonth,
+          onPickDay: _onPickDay,
+        );
+      case _AppScreen.settings:
+        return ColoredBox(
+          color: Theme.of(context).scaffoldBackgroundColor,
+          child: SettingsPanel(controller: _c),
+        );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final canUsePanel = _c.canUsePanel;
+    return ReminderListener(
+      controller: _c,
+      child: PopScope(
+        // 详情 / 索引 / 设置：系统返回先回首页，不一步退出应用。
+        canPop: _screen == _AppScreen.home,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop && _screen != _AppScreen.home) _goHome();
+        },
+        child: Scaffold(
+          key: _scaffoldKey,
+          appBar: _appBar(context),
+          drawer: _DrawerFallback(
+            key: ValueKey(_drawerSeq),
+            controller: _c,
+            initialPage: _drawerPage,
+          ),
+          // 面板可用 = 抽屉没有入口（菜单已隐藏），边缘滑动也关掉，免得成为第二条路。
+          drawerEnableOpenDragGesture: !canUsePanel,
+          body: Stack(
+            children: [
+              // 首页常驻（Offstage 而不是按屏重建）：滚动位置、展开的段都留着。
+              Positioned.fill(
+                child: Offstage(
+                  offstage: _screen != _AppScreen.home,
+                  child: AppHome(
+                    controller: _c,
+                    scrollRequest: _homeScroll,
+                    onOpenDetail: _openDetail,
+                    onOpenIndex: _openIndex,
+                  ),
+                ),
+              ),
+              if (_screen != _AppScreen.home)
+                Positioned.fill(child: _screenBody(context)),
+            ],
+          ),
         ),
-        drawer: _DrawerFallback(
-          key: ValueKey(_drawerSeq),
-          controller: controller,
-          initialPage: _drawerPage,
-        ),
-        // 面板可用 = 抽屉没有入口（菜单已隐藏），边缘滑动也关掉，免得成为第二条路。
-        drawerEnableOpenDragGesture: !canUsePanel,
-        body: SettingsPanel(controller: controller),
-        // 右下角不摆『侧边栏』按钮（§6.0）：抽屉与把手已经各管一个场景。
       ),
     );
   }

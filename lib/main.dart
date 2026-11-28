@@ -300,6 +300,10 @@ Future<void> main() async {
       case 'overlayHandleFailed':
         // 把手视图挂不上：没有悬浮入口了，把抽屉露出来（ui-interaction §10）。
         controller.markPanelUnavailable();
+      case 'panelCollapsed':
+        // 面板可能刚写过任务 / 记录 / 编排：主引擎重读一遍，首页/各清单立刻看见
+        // （app-home.md 的跨引擎口径；文件监听在个别 ROM 上不可靠）。
+        unawaited(controller.refresh());
       case 'openSettings':
         controller.openSettingsPage();
       case 'focusRoutine':
