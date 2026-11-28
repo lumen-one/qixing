@@ -142,13 +142,18 @@ IMPORTANCE_HIGH——横幅必现，区别只在有没有声音与震动，`sile
 `OverlayHandleService`（action intent 拉起或复用已有实例，**不新开进程**），由它
 `expandPanel()`。返回值只代表"请求已受理"（权限 + 启动没抛异常），**不代表面板已可见**；
 真正确认要看随后的 `openAndFocus`。原生把请求存成"最后一次为准"的待投递项，面板 Dart
-就绪后（已经展开就立即）经 `gtd/overlay` 下发 `openAndFocus`；面板收起时清掉未投递项。
+就绪后（已经展开就立即）经 `gtd/overlay` 下发 `openAndFocus`；**定位先于展开状态**，
+宿主收到它就把"这次展开带定位"记下来，随后的 `state` 不再落默认页或编排。面板收起时
+清掉未投递项。
 `page` 取 `today` / `notes` / `pool` / `completed` / `plan`，认不出或三项全空时落
 `default_page`；`plan` = 今日页 + 编排覆盖页。带定位的展开**优先于**默认页与"今日页先亮
 编排"那条习惯：`page: today` 明确关掉编排覆盖页，`focusTaskId` 翻到目标页后不再被默认页
 盖回去。应用收到 `notificationTap` 一律先走 `expandOverlay`（任务 id / `note|<日期>` /
 `daily|<日期>` / `plan|…` 各按契约传），返回 false 才回落到抽屉定位；原生降级路径发出的
-`overlayHandleOpened` 只表示"面板起不来"，应用收到即置 `panelUnavailable` 并开抽屉。
+`overlayHandleOpened` 表示"面板起不来"，并带上这一轮的 `taskId` / `noteDay` / `page`——
+应用置 `panelUnavailable` 后按它落抽屉（升级前创建的旧 intent 会带 `legacy`，只打开
+抽屉、不改判定）。把手视图挂不上时另发 `overlayHandleFailed`（只有"面板不可用"这一个
+含义，没有定位）。
 
 边界（写死，避免两个引擎打架）：
 
