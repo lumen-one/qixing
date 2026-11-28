@@ -552,7 +552,10 @@ class MarkdownTaskRepository implements TaskRepository { /* … */ }
 
 ```text
 lib/ui/
-├── shells/       android_shell.dart / desktop_shell.dart
+├── shells/       android_shell.dart / desktop_shell.dart /
+│                 app_home.dart / app_day.dart / app_index.dart /
+│                 app_format.dart（App 四屏的首页 / 当天详情 / 索引与日期文案；
+│                 设置屏复用 settings_panel.dart）
 │                 ← 抽屉、返回键、状态栏、窗口标题栏……平台差异全在这
 ├── panels/       today_panel.dart / notes_panel.dart /
 │                 pool_panel.dart / completed_panel.dart（已完成页）/
@@ -571,13 +574,15 @@ lib/ui/
 ├── overlay/      overlay_bridge.dart（悬浮引擎的原生通道桥）/
 │                 overlay_panel_shell.dart（悬浮面板宿主壳）
 │                 ← 系统级悬浮面板的 Dart 侧（§4.2），入口在 lib/overlay_main.dart
-├── widgets/      任务行 / 提醒监听 / 长按菜单（共享小组件）
+├── widgets/      任务行 / 提醒监听 / 长按菜单 / 行内日签（共享小组件）
 ├── app_controller.dart   ← 见 5.2
 └── theme.dart    主题预设（默认橙）+ 明暗三选一（跟随系统/浅色/深黑，§8）
 ```
 
-安卓壳（应用内形态）：设置页为主体 + **四页左右横翻**的 Drawer（同一套 panels）。
-App 内没有自己的一套把手与滑出面板——**侧边栏只有系统级那一套**。**系统级悬浮面板** = 原生
+安卓壳（应用内形态）：**首页时间流为主体**（四屏：首页 / 当天详情 / 索引 / 设置，见
+[App 四屏](panels/app-home.md)）+ 程序化兜底的 Drawer（同一套 panels）。
+App 内没有自己的一套把手与滑出面板——**侧边栏只有系统级那一套**；Drawer 的菜单入口
+只在"面板不可用"时出现（见下面的显示规则）。**系统级悬浮面板** = 原生
 `OverlayHandleService`（SYSTEM_ALERT_WINDOW + 前台服务 + 第二个 Flutter 引擎）：
 把手拖出 → **同一个面板就地在当前 App 上方展开**（透明 overlay 窗口），
 只有『设置 / 编辑规则』才把用户送进应用（详见 [sockets/delivery.md](sockets/delivery.md) 的边界表）。

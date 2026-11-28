@@ -153,7 +153,9 @@ IMPORTANCE_HIGH——横幅必现，区别只在有没有声音与震动，`sile
 `overlayHandleOpened` 表示"面板起不来"，并带上这一轮的 `taskId` / `noteDay` / `page`——
 应用置 `panelUnavailable` 后按它落抽屉（升级前创建的旧 intent 会带 `legacy`，只打开
 抽屉、不改判定）。把手视图挂不上时另发 `overlayHandleFailed`（只有"面板不可用"这一个
-含义，没有定位）。
+含义，没有定位）。**面板收起时**原生再发一条 `panelCollapsed`（`gtd/native/events`）：
+主引擎收到就重读一遍任务 / 记录 / 编排——首页跨引擎看见面板里刚写的那句，不依赖文件
+监听（[App 四屏](../panels/app-home.md)）。
 
 边界（写死，避免两个引擎打架）：
 
