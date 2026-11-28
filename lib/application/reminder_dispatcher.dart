@@ -5,7 +5,9 @@ import '../domain/plan.dart';
 import '../domain/reminder.dart';
 import '../domain/task.dart';
 import 'daily_digest.dart';
+import 'daily_note.dart';
 import 'delivery.dart';
+import 'logbook_service.dart';
 import 'notification_window.dart';
 import 'plan_service.dart';
 import 'settings.dart';
@@ -13,16 +15,16 @@ import 'task_service.dart';
 
 /// 站点表协调者（§4.3）：重锚一次把能预排的站全交给 AlarmPort。
 ///
-/// 流向：TaskService 重锚（scheduleReanchored）/ PlanService 变更（changes）→
-/// alarm.cancel() → 算出四个提醒源的站点表 → alarm.scheduleStations()；
-/// alarm.fired → 按事件自己带的站点记账（没有站点身份的退回 TaskService.pollReminder）
-/// → NotificationPort.show(...) → 重锚覆盖整表。
+/// 流向：TaskService 重锚（scheduleReanchored）/ PlanService 变更（changes）/
+/// 记录册写回（changes）→ alarm.cancel() → 算出五个提醒源的站点表 →
+/// alarm.scheduleStations()；alarm.fired → 按事件自己带的站点记账（没有站点身份的
+/// 退回 TaskService.pollReminder）→ NotificationPort.show(...) → 重锚覆盖整表。
 ///
 /// 时点提醒与编排是静态站，一次排全；软提醒按裕度动态调频，只放当下算出的
 /// 那一站。安卓把表存进原生 prefs 并逐站挂进 AlarmManager，开机自行恢复，
 /// 所以应用不在时静态站照常到点投递（docs/sockets/delivery.md）。
 ///
-/// 四个提醒源：
+/// 五个提醒源：
 /// - **Slack 软提醒**（截止型任务）：经 [windows] 送达策略（段外顺延到下一段开头）；
 /// - **时点性提醒**（开始型到点 + 设了响的周期实例 + 无排序档的两站）：原样响，
 ///   不受静默段限制；任务自己的 metadata `alarm` 打开时升级为闹钟渠道
@@ -32,11 +34,14 @@ import 'task_service.dart';
 ///   （决定卡 2026-10-29-plan-reminder）；
 /// - **每日收尾**（`daily|<yyyy-MM-dd>`）：设定时刻报一次今日清单还剩几件，
 ///   一件不剩就不挂站。只排下一次、过点不补、不吃送达策略
-///   （决定卡 2026-11-26-daily-digest-reminder）。
+///   （决定卡 2026-11-26-daily-digest-reminder）；
+/// - **日签提醒**（`note|<yyyy-MM-dd>`）：设定时刻只在"那一天还没写日签"时响。
+///   今天那一站报今天的账，明天的站不带任何数字；写了就撤站，只排下一次
+///   （决定卡 2026-11-28-daily-note）。
 ///
 /// **渠道只看三件事**：这条是不是时点提醒（能不能升级成闹钟）、任务自己的
-/// metadata `alarm`、这条是不是收尾提醒（恒普通通知）。调度模式不参与——两档都
-/// 提醒。普通提醒一律有声（通知栏 + 横幅 + 提示音 + 震动）；编排条目恒静音。
+/// metadata `alarm`、这条是不是收尾 / 日签提醒（都恒普通通知）。调度模式不参与
+/// ——两档都提醒。普通提醒一律有声（通知栏 + 横幅 + 提示音 + 震动）；编排条目恒静音。
 class ReminderDispatcher {
   final TaskService service;
   final AlarmPort alarm;
@@ -59,6 +64,13 @@ class ReminderDispatcher {
   bool dailyReminderEnabled;
   int dailyReminderMinutes;
 
+  /// 日签提醒的开关与时刻（设置项 `note_reminder_*`，装配点推进来）。
+  bool noteReminderEnabled;
+  int noteReminderMinutes;
+
+  /// 记录册（第五源要读"那天写了没有"）。null = 不挂日签站。
+  final LogBookService? logbook;
+
   /// 本分钟已经起过闹钟的那一分钟，以及那条正文里已经列过的任务。
   /// 同一分钟的后来者只留普通通知——全屏页同一刻只能有一个抢到前台。
   DateTime? _alarmMinute;
@@ -72,6 +84,7 @@ class ReminderDispatcher {
   StreamSubscription<DomainEvent>? _events;
   StreamSubscription<FiredAlarm>? _fires;
   StreamSubscription<void>? _planChanges;
+  StreamSubscription<void>? _noteChanges;
 
   /// 重挂串行链：事件流、设置变更、到点回调会同时打进来，只让最新的一次真正
   /// 动闹钟。两次重挂交错时，后读到旧调度结果的那次会覆盖新挂的那一站。
@@ -90,11 +103,14 @@ class ReminderDispatcher {
     required this.alarm,
     required this.notifications,
     this.plans,
+    this.logbook,
     this.ring,
     this.windows = NotificationWindowRule.defaultRule,
     this.ringSeconds = 60,
     this.dailyReminderEnabled = true,
     this.dailyReminderMinutes = defaultDailyReminderMinutes,
+    this.noteReminderEnabled = true,
+    this.noteReminderMinutes = defaultNoteReminderMinutes,
   }) {
     // 轮询那一侧也要按同一份规则判"能不能打扰"，否则前台 tick 会绕过静默段。
     service.updateDeliveryWindows(windows);
@@ -128,6 +144,16 @@ class ReminderDispatcher {
     return _reschedule();
   }
 
+  /// 设置页改了日签提醒：换开关/时刻并重挂一次。改时刻等于换了一站，表格重建即生效。
+  Future<void> updateNote({required bool enabled, required int minutes}) {
+    if (enabled == noteReminderEnabled && minutes == noteReminderMinutes) {
+      return Future<void>.value();
+    }
+    noteReminderEnabled = enabled;
+    noteReminderMinutes = minutes;
+    return _reschedule();
+  }
+
   Future<void> start() async {
     _events ??= service.events.listen((e) {
       if (e.type == DomainEventType.scheduleReanchored) {
@@ -136,6 +162,8 @@ class ReminderDispatcher {
     });
     // 编排变了就重挂：代理不到这一层，条目加了/改了时刻这边不会自己知道。
     _planChanges ??= plans?.changes.listen((_) => _reschedule());
+    // 日签写了就撤站：挂站判据是"那天还没写"，写完这一趟就得重排。
+    _noteChanges ??= logbook?.changes.listen((_) => _reschedule());
     _fires ??= alarm.fired.listen(_onFired);
     await _reschedule();
   }
@@ -144,6 +172,7 @@ class ReminderDispatcher {
     await _events?.cancel();
     await _fires?.cancel();
     await _planChanges?.cancel();
+    await _noteChanges?.cancel();
     await _firedChain;
     await _rescheduleChain;
     await alarm.cancel();
@@ -257,7 +286,38 @@ class ReminderDispatcher {
       }
     }
 
-    // 同一时刻只留一个站，优先级沿用旧口径：编排 → 软提醒 → 时点 → 收尾。
+    // 日签：同样只挂下一次。今天没写就挂今天（带数字）；今天写了、或今天已过点，
+    // 就挂明天——**明天那一站不带数字**，跨日借今天的快照会报出昨天的数。
+    if (noteReminderEnabled && logbook != null) {
+      final note = buildDailyNoteReminder(
+        book: logbook!.book,
+        tasks: service.tasks,
+        schedule: s,
+        now: current,
+        minutesOfDay: noteReminderMinutes,
+        scheduleMode: service.scheduleMode,
+      );
+      if (note != null) {
+        // 与收尾同款：过点就整天没有，撞上别的站宁可晚一分钟。收尾先占位，这一站绕开。
+        var at = note.at;
+        var guard = 0;
+        while (candidates.any((c) => c.at == at) && guard++ < 60) {
+          at = at.add(const Duration(minutes: 1));
+        }
+        candidates.add(_StationCandidate(
+          at: at,
+          priority: 4,
+          draft: ReminderDraft(
+            taskId: note.id,
+            title: note.title,
+            body: note.body,
+            channel: ReminderChannel.ring,
+          ),
+        ));
+      }
+    }
+
+    // 同一时刻只留一个站，优先级沿用旧口径：编排 → 软提醒 → 时点 → 收尾 → 日签。
     final byMoment = <int, _StationCandidate>{};
     for (final c in candidates) {
       final key = c.at.millisecondsSinceEpoch;
@@ -313,6 +373,10 @@ class ReminderDispatcher {
         final digest = _digestNow();
         if (digest != null) await _showDigest(digest);
       }
+      if (isNoteStationId(firing.taskId) && !firing.delivered) {
+        final note = _noteNow();
+        if (note != null) await _showNote(note);
+      }
       final event = await service.pollReminder();
       // delivered 说的是"刚起来的那一站已经弹过了"，不是"这一趟什么都别弹"：
       // 编排那一站弹过了，同时到点的任务提醒还没弹，所以只在任务自己那一站上跳过。
@@ -335,6 +399,14 @@ class ReminderDispatcher {
     }
     if (isDailyDigestId(firing.taskId)) {
       // 收尾提醒没有账可记（同编排站）：件数已经在挂站时定稿，系统没弹成才补投。
+      if (!firing.delivered) await _deliverDraft(draft);
+      return;
+    }
+    if (isNoteStationId(firing.taskId)) {
+      // 写完到重锚之间有一个空档：补投前再查一次，已经写了就不弹。
+      final day = dailyNoteDayOf(firing.taskId);
+      final written = day == null ? null : logbook?.book.noteOf(day);
+      if (written != null && written.text.isNotEmpty) return;
       if (!firing.delivered) await _deliverDraft(draft);
       return;
     }
@@ -471,6 +543,36 @@ class ReminderDispatcher {
     );
   }
 
+  /// 日签提醒：一条普通通知，没有按钮——这里没有可完成的件。
+  Future<void> _showNote(DailyNoteReminder note) {
+    return notifications.show(
+      ReminderEvent(
+        firedAt: service.now(),
+        taskId: note.id,
+        kind: ReminderKind.point,
+      ),
+      channel: ReminderChannel.ring,
+      draft: ReminderDraft(
+        taskId: note.id,
+        title: note.title,
+        body: note.body,
+      ),
+    );
+  }
+
+  /// 到点这一刻重算一条日签提醒（桌面 Timer 没有草案可照）。今天已经写了 → null。
+  DailyNoteReminder? _noteNow() {
+    final book = logbook?.book;
+    if (book == null) return null;
+    return buildDailyNoteNow(
+      book: book,
+      tasks: service.tasks,
+      schedule: service.lastSchedule,
+      now: service.now(),
+      scheduleMode: service.scheduleMode,
+    );
+  }
+
   /// 一条提醒走哪个渠道：**只有时点提醒能升级成闹钟**，任务自己不一定要
   /// （metadata `alarm`，缺键 = 不开）。截止型的软提醒一律普通通知。
   /// 任务查不到时按普通提醒走——没有主人的提醒不该全屏吵人。
@@ -582,7 +684,7 @@ class ReminderDispatcher {
       '${_two(d.month)}-${_two(d.day)} ${_two(d.hour)}:${_two(d.minute)}';
 }
 
-/// 排站时的临时候选：同一时刻按 priority 挑一个（编排 0 / 软提醒 1 / 时点 2 / 收尾 3）。
+/// 排站时的临时候选：同一时刻按 priority 挑一个（编排 0 / 软提醒 1 / 时点 2 / 收尾 3 / 日签 4）。
 class _StationCandidate {
   final DateTime at;
   final int priority;

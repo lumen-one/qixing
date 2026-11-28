@@ -5,7 +5,8 @@
 /// 也不进 `.gtd/log.md`（那是全 App 的操作流水）。
 ///
 /// 一份册子 = 若干 [LogSegment]（日历上圈出来的连续日期段）+ 若干 [MonthNote]
-/// （一个月一句）。纯 Dart，不认识 Flutter，也不认识任何服务。
+/// （一个月一句）+ 若干 [DailyNote]（一天一句）。纯 Dart，不认识 Flutter，也不认识
+/// 任何服务。
 library;
 
 /// 同一天（只看年月日）。
@@ -124,16 +125,42 @@ class MonthNote {
   String toString() => 'MonthNote($year-$month, $text)';
 }
 
-/// 整本记录册：全部记录段 + 全部月记，不可变快照。
+/// 日签：一天一句话（`记录.md` 的 `### 日签` 段，格式见 formats/logbook.md B.10）。
+///
+/// 与 [LogSegment] 的分界是**它不覆盖任何一天、也不是段的一部分**：某一段里哪几天有
+/// 日签是渲染时按"段范围 ∩ 日签日期"算的，文件里不存引用关系
+/// （`docs/decisions/2026-11-28-daily-note.md`）。
+class DailyNote {
+  final DateTime day;
+
+  final String text;
+
+  DailyNote({required DateTime day, String text = ''})
+      : day = dayOf(day),
+        text = text.trim();
+
+  bool isFor(DateTime d) => isSameDay(day, d);
+
+  DailyNote copyWith({String? text}) =>
+      DailyNote(day: day, text: text ?? this.text);
+
+  @override
+  String toString() => 'DailyNote($day, $text)';
+}
+
+/// 整本记录册：全部记录段 + 全部月记 + 全部日签，不可变快照。
 class LogBook {
   final List<LogSegment> segments;
   final List<MonthNote> months;
+  final List<DailyNote> dailyNotes;
 
   LogBook({
     List<LogSegment> segments = const [],
     List<MonthNote> months = const [],
+    List<DailyNote> dailyNotes = const [],
   })  : segments = List.unmodifiable(segments),
-        months = List.unmodifiable(months);
+        months = List.unmodifiable(months),
+        dailyNotes = List.unmodifiable(dailyNotes);
 
   /// 空册子（未装配记录服务的宿主与测试用它兜底）。
   static final LogBook empty = LogBook();
@@ -168,16 +195,40 @@ class LogBook {
     return next;
   }
 
+  /// 那一天的日签；没写过 → null。
+  DailyNote? noteOf(DateTime day) {
+    for (final n in dailyNotes) {
+      if (n.isFor(day)) return n;
+    }
+    return null;
+  }
+
+  /// 日签按日期升序（保存与渲染都按这个顺序读）。
+  List<DailyNote> get dailyNotesInOrder =>
+      [...dailyNotes]..sort((a, b) => a.day.compareTo(b.day));
+
+  /// 有就改、没有就加；[text] 去掉首尾空白后为空 = 删掉这一天那条。
+  ///
+  /// 一天只留一条，所以"再写一次"就是改，不叠第二条。
+  List<DailyNote> withDailyNote(DateTime day, String text) {
+    final t = text.trim();
+    final next = [for (final n in dailyNotes) if (!n.isFor(day)) n];
+    if (t.isNotEmpty) next.add(DailyNote(day: day, text: t));
+    return next;
+  }
+
   LogBook copyWith({
     List<LogSegment>? segments,
     List<MonthNote>? months,
+    List<DailyNote>? dailyNotes,
   }) =>
       LogBook(
         segments: segments ?? this.segments,
         months: months ?? this.months,
+        dailyNotes: dailyNotes ?? this.dailyNotes,
       );
 
   @override
-  String toString() =>
-      'LogBook(${segments.length} segments, ${months.length} month notes)';
+  String toString() => 'LogBook(${segments.length} segments, '
+      '${months.length} month notes, ${dailyNotes.length} daily notes)';
 }

@@ -111,6 +111,16 @@ int clampDailyReminderMinutes(Object? raw) {
   return raw.toInt().clamp(0, 24 * 60 - 1).toInt();
 }
 
+/// **每天一句话（日签）提醒**的默认时刻：22:00。与 18:00 的收尾错开四小时——
+/// 18:00 之后还有时间清账，22:00 是临睡前，今天已经定型（决定卡 2026-11-28）。
+const int defaultNoteReminderMinutes = 22 * 60;
+
+/// 日签提醒时刻：缺键 / 手改坏了都回默认，其余夹进一天之内。
+int clampNoteReminderMinutes(Object? raw) {
+  if (raw is! num) return defaultNoteReminderMinutes;
+  return raw.toInt().clamp(0, 24 * 60 - 1).toInt();
+}
+
 /// 应用设置（ui-interaction.md §9）：调度模式、提醒时间段、定期挑、灵感路径等。
 /// application 只定义形状与缺省值；落盘走 [SettingsPort]（组装点装配，
 /// 本期实现 = 任务目录下 settings.json，Obsidian 目录里多一个文件可接受）。
@@ -269,6 +279,8 @@ class AppSettings {
     this.workWindows = defaultWorkWindows,
     this.dailyReminderEnabled = true,
     this.dailyReminderMinutes = defaultDailyReminderMinutes,
+    this.noteReminderEnabled = true,
+    this.noteReminderMinutes = defaultNoteReminderMinutes,
   });
 
   static const AppSettings defaults = AppSettings();
@@ -298,6 +310,8 @@ class AppSettings {
     List<List<int>>? workWindows,
     bool? dailyReminderEnabled,
     int? dailyReminderMinutes,
+    bool? noteReminderEnabled,
+    int? noteReminderMinutes,
     bool clearNotesPath = false,
     bool clearLastPickDate = false,
   }) {
@@ -328,6 +342,8 @@ class AppSettings {
       dailyReminderEnabled:
           dailyReminderEnabled ?? this.dailyReminderEnabled,
       dailyReminderMinutes: dailyReminderMinutes ?? this.dailyReminderMinutes,
+      noteReminderEnabled: noteReminderEnabled ?? this.noteReminderEnabled,
+      noteReminderMinutes: noteReminderMinutes ?? this.noteReminderMinutes,
     );
   }
 
@@ -347,6 +363,16 @@ class AppSettings {
   /// 缺键 = [defaultDailyReminderMinutes]，读取时夹进一天之内。
   /// 过点不补：改了时刻正好落在今天已过的那一段，就到明天才响。
   final int dailyReminderMinutes;
+
+  /// **每天一句话（日签）提醒**开关（§7.2，默认开）：设定时刻只在"今天还没写"
+  /// 时响一次。走站点表（第五个提醒源），口径见 `application/daily_note.dart`。
+  /// 落 settings.json 的 `note_reminder_enabled`；缺键 = 开。
+  final bool noteReminderEnabled;
+
+  /// 日签提醒的时刻（分钟数，默认 22:00）。落 `note_reminder_minutes`，
+  /// 缺键 = [defaultNoteReminderMinutes]，读取时夹进一天之内。
+  /// 它同时决定面板那一行几点出现（那一条只看时刻，不看写没写）。
+  final int noteReminderMinutes;
 
   /// 工时指纹（变更判定）：AppController 用它决定要不要把新日历推给 TaskService
   /// ——每次设置变更都推会让锚点表白清一遍。
@@ -377,6 +403,8 @@ class AppSettings {
         'work_windows': workWindows,
         'daily_reminder_enabled': dailyReminderEnabled,
         'daily_reminder_minutes': dailyReminderMinutes,
+        'note_reminder_enabled': noteReminderEnabled,
+        'note_reminder_minutes': noteReminderMinutes,
       };
 
   factory AppSettings.fromJson(Map<String, Object?> json) {
@@ -426,6 +454,9 @@ class AppSettings {
       dailyReminderEnabled: json['daily_reminder_enabled'] != false,
       dailyReminderMinutes:
           clampDailyReminderMinutes(json['daily_reminder_minutes']),
+      noteReminderEnabled: json['note_reminder_enabled'] != false,
+      noteReminderMinutes:
+          clampNoteReminderMinutes(json['note_reminder_minutes']),
     );
   }
 }

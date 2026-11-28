@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../application/daily_digest.dart';
+import '../../application/daily_note.dart';
 import '../../application/delivery.dart';
 import '../../domain/plan.dart';
 import '../app_controller.dart';
@@ -64,6 +65,8 @@ class _ReminderListenerState extends State<ReminderListener> {
         _showPlanDialog(draft);
       } else if (isDailyDigestId(shown.event.taskId)) {
         _showDigestDialog(draft);
+      } else if (isNoteStationId(shown.event.taskId)) {
+        _showNoteDialog(draft);
       }
       return;
     }
@@ -144,6 +147,44 @@ class _ReminderListenerState extends State<ReminderListener> {
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(),
             child: const Text('知道了'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 日签：一条提示，去处是今日清单那一行（决定卡 2026-11-28）。
+  void _showNoteDialog(ReminderDraft draft) {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Row(children: [
+          Icon(Icons.edit_note_outlined, color: AppColors.accent),
+          const SizedBox(width: 8),
+          const Text('今天一句话'),
+        ]),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(draft.title, style: Theme.of(ctx).textTheme.titleMedium),
+            if (draft.body != null) ...[
+              const SizedBox(height: 6),
+              Text(draft.body!),
+            ],
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('知道了'),
+          ),
+          FilledButton(
+            onPressed: () {
+              Navigator.of(ctx).pop();
+              widget.controller.openTodayFromNotification();
+            },
+            child: const Text('这就写'),
           ),
         ],
       ),

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import 'application/branch_service.dart';
 import 'application/daily_digest.dart';
+import 'application/daily_note.dart';
 import 'application/event_log.dart';
 import 'application/logbook_service.dart';
 import 'application/mainline_service.dart';
@@ -174,6 +175,8 @@ Future<void> main() async {
     onWorkRuleChanged: (rule) => service.updateWorkRule(rule),
     onDailyReminderChanged: (enabled, minutes) =>
         dispatcher.updateDaily(enabled: enabled, minutes: minutes),
+    onNoteReminderChanged: (enabled, minutes) =>
+        dispatcher.updateNote(enabled: enabled, minutes: minutes),
     notificationSurface: notifications.shown,
   );
   // 灵感文件路径随设置实时生效（读写同一篇 Markdown 的正文段）。
@@ -212,6 +215,10 @@ Future<void> main() async {
     // 每日收尾（决定卡 2026-11-26）：默认开、18:00；bootstrap 后再按设置推一次。
     dailyReminderEnabled: controller.settings.dailyReminderEnabled,
     dailyReminderMinutes: controller.settings.dailyReminderMinutes,
+    // 日签（决定卡 2026-11-28）：第五源要读"那天写了没有"，写完整份册子会自己重排。
+    logbook: controller.logBookService,
+    noteReminderEnabled: controller.settings.noteReminderEnabled,
+    noteReminderMinutes: controller.settings.noteReminderMinutes,
   );
 
   // 原生事件回流：通知按钮（含应用被杀后补做）、点通知定位、把手拖出、
@@ -230,6 +237,9 @@ Future<void> main() async {
           controller.openPlanFromNotification();
         } else if (isDailyDigestId(tapped)) {
           // 收尾提醒也没有任务：落到今日清单，不定位具体某一件。
+          controller.openTodayFromNotification();
+        } else if (isNoteStationId(tapped)) {
+          // 日签也一样：落到今日清单，那一行就在日期行下面（聚焦留到二期）。
           controller.openTodayFromNotification();
         } else {
           controller.locateTask(tapped);
@@ -251,6 +261,10 @@ Future<void> main() async {
   await dispatcher.updateDaily(
     enabled: controller.settings.dailyReminderEnabled,
     minutes: controller.settings.dailyReminderMinutes,
+  );
+  await dispatcher.updateNote(
+    enabled: controller.settings.noteReminderEnabled,
+    minutes: controller.settings.noteReminderMinutes,
   );
 
   // 操作流水（决议 37）：`log` 数据单独一个文档 `.gtd/log.md`，append-only。

@@ -3,7 +3,7 @@ import 'logbook_codec.dart';
 
 /// `记录.md` 编解码（formatId: `md-logbook/1`，格式见 formats/logbook.md B.10）。
 ///
-/// 文件只有两段，没有 frontmatter——它没有 id、没有字段，正文就是全部数据：
+/// 文件只有三段，没有 frontmatter——它没有 id、没有字段，正文就是全部数据：
 ///
 /// ```markdown
 /// ### 记录
@@ -14,12 +14,17 @@ import 'logbook_codec.dart';
 /// ### 月记
 ///
 /// - 2026-10 这个月把第三章写完
+///
+/// ### 日签
+///
+/// - 2026-11-28 一天都在外面
 /// ```
 ///
 /// 解析永不抛异常：认不出的行当人写的自由文字跳过。**正文不保真**——保存时按模型
 /// 重写（局限登记在 B.10）。月记与记录段的分工见
 /// `docs/decisions/2026-10-25-mainline-month-note.md`：月记不覆盖任何一天，所以它单独
-/// 一段、单独一行格式。
+/// 一段、单独一行格式。日签与记录段不耦合，理由见
+/// `docs/decisions/2026-11-28-daily-note.md`。
 class MarkdownLogBookCodec implements LogBookCodec {
   @override
   String get formatId => 'md-logbook/1';
@@ -31,6 +36,7 @@ class MarkdownLogBookCodec implements LogBookCodec {
   LogBookDecodeResult decode(String raw) {
     final segments = <LogSegment>[];
     final months = <MonthNote>[];
+    final notes = <DailyNote>[];
     final warnings = <String>[];
     _Section mode = _Section.other;
     for (final line in raw.split('\n')) {
@@ -51,14 +57,24 @@ class MarkdownLogBookCodec implements LogBookCodec {
           months.removeWhere((n) => n.isFor(note.year, note.month));
           months.add(note);
         }
+      } else if (mode == _Section.notes) {
+        final note = _parseDailyNote(t);
+        if (note != null) {
+          // 一天只留一条，后者为准（与月记同款）
+          notes.removeWhere((n) => n.isFor(note.day));
+          notes.add(note);
+        }
       }
     }
-    if (segments.isEmpty && months.isEmpty && raw.trim().isNotEmpty) {
+    if (segments.isEmpty &&
+        months.isEmpty &&
+        notes.isEmpty &&
+        raw.trim().isNotEmpty) {
       // 有内容却一条都读不出来：多半是段标题被改坏了，提示一句，不猜。
-      warnings.add('记录.md: 没读到任何记录段，检查 ### 记录 / ### 月记 两段标题');
+      warnings.add('记录.md: 没读到任何记录段，检查 ### 记录 / ### 月记 / ### 日签 三段标题');
     }
     return LogBookDecodeResult(
-      LogBook(segments: segments, months: months),
+      LogBook(segments: segments, months: months, dailyNotes: notes),
       warnings,
     );
   }
@@ -77,6 +93,12 @@ class MarkdownLogBookCodec implements LogBookCodec {
         out.write('${_encodeMonthNote(n)}\n');
       }
     }
+    if (book.dailyNotes.isNotEmpty) {
+      out.write('\n### 日签\n\n');
+      for (final n in book.dailyNotesInOrder) {
+        out.write('${_encodeDailyNote(n)}\n');
+      }
+    }
     return out.toString();
   }
 
@@ -92,6 +114,12 @@ class MarkdownLogBookCodec implements LogBookCodec {
 
   static String _encodeMonthNote(MonthNote n) {
     final head = '${n.year.toString().padLeft(4, '0')}-${_two(n.month)}';
+    final text = _oneLine(n.text).trim();
+    return text.isEmpty ? '- $head' : '- $head $text';
+  }
+
+  static String _encodeDailyNote(DailyNote n) {
+    final head = _fmtDate(n.day);
     final text = _oneLine(n.text).trim();
     return text.isEmpty ? '- $head' : '- $head $text';
   }
@@ -120,6 +148,15 @@ class MarkdownLogBookCodec implements LogBookCodec {
     return MonthNote(year: year, month: month, text: m.group(3)!.trim());
   }
 
+  /// 一行日签 → 日签。行首必须是完整的 `年-月-日`，否则忽略。
+  static DailyNote? _parseDailyNote(String line) {
+    final m = RegExp(r'^-\s*(\d{4}-\d{2}-\d{2})\s*(.*)$').firstMatch(line);
+    if (m == null) return null;
+    final day = _parseDate(m.group(1)!);
+    if (day == null) return null;
+    return DailyNote(day: day, text: m.group(2)!.trim());
+  }
+
   // ---------- 结构解析 ----------
 
   /// 小标题 → 段落；认不出的返回 other（人加的别的小标题，整段不认）。
@@ -127,6 +164,7 @@ class MarkdownLogBookCodec implements LogBookCodec {
     final text = trimmedLine.replaceFirst(RegExp(r'^#+\s*'), '').trim();
     if (text.startsWith('记录')) return _Section.segments;
     if (text.startsWith('月记')) return _Section.months;
+    if (text.startsWith('日签')) return _Section.notes;
     return _Section.other;
   }
 
@@ -151,4 +189,4 @@ class MarkdownLogBookCodec implements LogBookCodec {
   }
 }
 
-enum _Section { segments, months, other }
+enum _Section { segments, months, notes, other }

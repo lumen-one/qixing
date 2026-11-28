@@ -128,6 +128,9 @@ class AppController extends ChangeNotifier {
   /// （决定卡 2026-11-26）。它只改站点表里那一站，不动任务数据。
   final void Function(bool enabled, int minutes)? onDailyReminderChanged;
 
+  /// 同上，**每天一句话（日签）提醒**那一站（决定卡 2026-11-28）。
+  final void Function(bool enabled, int minutes)? onNoteReminderChanged;
+
   /// 最近一次要弹出来的提醒。**存整个回流对象**（不只是事件）：编排条目的 id
   /// 不是任务，UI 查不到人，只能照草案的标题渲染（`ShownNotification.draft`）。
   ShownNotification? _lastReminder;
@@ -136,6 +139,10 @@ class AppController extends ChangeNotifier {
   StreamSubscription<ShownNotification>? _notifSub;
   Timer? _timer;
   bool _ticking = false;
+
+  /// 上一次 tick 时"日签那一行该不该出现"。只在跨过设定时刻那一下补一次重建——
+  /// 面板开着过 22:00，行得自己冒出来。
+  bool? _noteRowShown;
 
   AppSettings _settings = AppSettings.defaults;
   bool _settingsLoaded = false;
@@ -880,6 +887,7 @@ class AppController extends ChangeNotifier {
     this.onScheduleModeChanged,
     this.onWorkRuleChanged,
     this.onDailyReminderChanged,
+    this.onNoteReminderChanged,
     Stream<ShownNotification>? notificationSurface,
   }) {
     _sub = service.events.listen((_) => notifyListeners());
@@ -894,6 +902,7 @@ class AppController extends ChangeNotifier {
   /// 由 main() 调用（测试里不启动，避免挂起 Timer 干扰测试）。
   void startTicking() {
     _timer?.cancel();
+    _noteRowShown = noteRowVisible;
     _timer = Timer.periodic(const Duration(seconds: 20), (_) => _tick());
   }
 
@@ -984,6 +993,12 @@ class AppController extends ChangeNotifier {
       onDailyReminderChanged?.call(
           next.dailyReminderEnabled, next.dailyReminderMinutes);
     }
+    // 日签提醒同理：开关、时刻都决定那一站挂不挂、几点挂。
+    if (next.noteReminderEnabled != previous.noteReminderEnabled ||
+        next.noteReminderMinutes != previous.noteReminderMinutes) {
+      onNoteReminderChanged?.call(
+          next.noteReminderEnabled, next.noteReminderMinutes);
+    }
   }
 
   /// 调度模式（决议 43）：标准 / 无排序（新装默认）。
@@ -1046,6 +1061,12 @@ class AppController extends ChangeNotifier {
       final event = await service.pollReminder();
       if (event != null) {
         _lastReminder = ShownNotification(event: event);
+        notifyListeners();
+      }
+      // 日签那一行按钟点出现：面板开着跨过设定时刻时，替它补一次重建。
+      final noteShown = noteRowVisible;
+      if (_noteRowShown != noteShown) {
+        _noteRowShown = noteShown;
         notifyListeners();
       }
     } finally {
@@ -1241,6 +1262,24 @@ class AppController extends ChangeNotifier {
   /// 月记：一个月一句（记录页切到月视图时写；空文本 = 删掉这个月那条）。
   Future<void> setMonthNote(int year, int month, String text) =>
       _logBookCommand((svc) => svc.setMonthNote(year, month, text));
+
+  /// 某一天的日签；没写 → 空串。
+  String noteTextOf(DateTime day) => logBook.noteOf(day)?.text ?? '';
+
+  /// 今天的日签（面板那一行与 App 首页都读它）。
+  String get dailyNoteToday => noteTextOf(DateTime.now());
+
+  /// 面板上"日期行下面那一行"今天该不该出现：提醒开着、且已过设定时刻。
+  /// **只看时刻**，不看写没写——写完仍要能看见、能改（决定卡 2026-11-28）。
+  bool get noteRowVisible {
+    if (!_settings.noteReminderEnabled) return false;
+    final now = DateTime.now();
+    return now.hour * 60 + now.minute >= _settings.noteReminderMinutes;
+  }
+
+  /// 写 / 改某一天的日签；空文本 = 删掉这一天那条。
+  Future<void> setDailyNote(DateTime day, String text) =>
+      _logBookCommand((svc) => svc.setDailyNote(day, text));
 
   Future<void> _logBookCommand(
       Future<void> Function(LogBookService svc) op) async {

@@ -19,6 +19,12 @@ void main() {
 - 2026-10 这个月在写第三章
 - 2026-09 九月在找资料
 - 2026-10 十月改口了
+
+### 日签
+
+- 2026-11-27 旧的那句
+- 2026-11-28 一天都在外面
+- 2026-11-28 改口了
 ''';
 
     test('解析人工写的文件：单日 / 跨日记录段、月记去重', () {
@@ -35,6 +41,11 @@ void main() {
       expect(book.months, hasLength(2), reason: '同一个月只留一条');
       expect(book.monthNoteOf(2026, 10)?.text, '十月改口了');
       expect(book.monthsInOrder.map((n) => n.month), [9, 10]);
+
+      expect(book.dailyNotes, hasLength(2), reason: '一天只留一条');
+      expect(book.noteOf(DateTime(2026, 11, 28))?.text, '改口了');
+      expect(book.noteOf(DateTime(2026, 11, 27))?.text, '旧的那句');
+      expect(book.dailyNotesInOrder.map((n) => n.day.day), [27, 28]);
     });
 
     test('往返：写回再读回，两段都还在', () {
@@ -43,15 +54,19 @@ void main() {
       final encoded = codec.encode(book);
       expect(encoded, contains('### 记录'));
       expect(encoded, contains('### 月记'));
+      expect(encoded, contains('### 日签'));
       expect(encoded, contains('- 2026-10-19 ~ 2026-10-21 连续三天都在写第三章'));
+      expect(encoded, contains('- 2026-11-28 改口了'));
 
       final again = codec.decode(encoded).book;
       expect(again.segments, hasLength(2));
       expect(again.segments[0].end, DateTime(2026, 10, 21));
       expect(again.months, hasLength(2));
+      expect(again.dailyNotes, hasLength(2));
+      expect(again.noteOf(DateTime(2026, 11, 28))?.text, '改口了');
     });
 
-    test('没有月记：保存后不留 `### 月记` 空段；空册子只有 `### 记录`', () {
+    test('没有月记 / 日签：保存后不留空段；空册子只有 `### 记录`', () {
       final codec = MarkdownLogBookCodec();
       final only = LogBook(segments: [
         LogSegment.range(
@@ -59,16 +74,18 @@ void main() {
       ]);
       final encoded = codec.encode(only);
       expect(encoded.contains('### 月记'), isFalse);
+      expect(encoded.contains('### 日签'), isFalse);
 
       final empty = codec.encode(LogBook());
       expect(empty.contains('### 记录'), isTrue);
       expect(empty.contains('### 月记'), isFalse);
+      expect(empty.contains('### 日签'), isFalse);
     });
 
     test('读不出任何一段时给一条告警（段标题被改坏了）', () {
       final result = MarkdownLogBookCodec().decode('随便写点东西\n- 2026-10-19 没有段标题\n');
       expect(result.book.segments, isEmpty);
-      expect(result.warnings.single, contains('记录.md'));
+      expect(result.warnings.single, contains('日签'));
     });
 
     test('空文件：一条都没有，也不告警', () {
@@ -224,17 +241,42 @@ void main() {
       expect(svc.book.monthNoteOf(2026, 10), isNull);
     });
 
+    test('日签：一天一条，再写就是改；空文本删掉这条；写回会发通知', () async {
+      final svc = LogBookService(repo: MemoryLogBookRepository());
+      var changes = 0;
+      final sub = svc.changes.listen((_) => changes++);
+
+      await svc.setDailyNote(DateTime(2026, 11, 28, 20, 30), '一天都在外面');
+      expect(svc.book.dailyNotes.single.day, DateTime(2026, 11, 28), reason: '只按天');
+      await svc.setDailyNote(DateTime(2026, 11, 28), '改过');
+      expect(svc.book.dailyNotes, hasLength(1));
+      expect(svc.book.noteOf(DateTime(2026, 11, 28))?.text, '改过');
+
+      await svc.setDailyNote(DateTime(2026, 11, 27), '前一天');
+      expect(svc.book.dailyNotesInOrder.map((n) => n.day.day), [27, 28]);
+
+      await svc.setDailyNote(DateTime(2026, 11, 28), '   ');
+      expect(svc.book.noteOf(DateTime(2026, 11, 28)), isNull);
+
+      await Future<void>.delayed(Duration.zero);
+      expect(changes, 4, reason: '每次写回都要通知分发器重排');
+      await sub.cancel();
+      svc.dispose();
+    });
+
     test('落盘 → 新实例读回（仓储是唯一事实来源）', () async {
       final repo = MemoryLogBookRepository();
       final one = LogBookService(repo: repo);
       await one.add(
           start: DateTime(2026, 10, 19), end: DateTime(2026, 10, 20), text: '写');
       await one.setMonthNote(2026, 10, '十月');
+      await one.setDailyNote(DateTime(2026, 10, 19), '那天的一句');
 
       final two = LogBookService(repo: repo);
       await two.load();
       expect(two.book.segments.single.text, '写');
       expect(two.book.monthNoteOf(2026, 10)?.text, '十月');
+      expect(two.book.noteOf(DateTime(2026, 10, 19))?.text, '那天的一句');
     });
   });
 }

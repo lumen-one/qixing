@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../application/today_view.dart';
 import '../../domain/task.dart';
 import '../app_controller.dart';
+import '../dialogs/daily_note_sheet.dart';
 import '../dialogs/task_detail_sheet.dart';
 import '../theme.dart';
 import '../widgets/task_actions.dart';
@@ -51,6 +52,7 @@ class TodayPanel extends StatelessWidget {
           padding: const EdgeInsets.only(bottom: 96),
           children: [
             _dateRow(theme, view.day),
+            _noteRow(context, theme),
             Padding(
               padding: const EdgeInsets.only(top: 84),
               child: FadeIn(
@@ -84,6 +86,7 @@ class TodayPanel extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(0, 6, 0, 96),
       children: [
         _dateRow(theme, view.day),
+        _noteRow(context, theme),
         // ⓿ 挂起组：长期任务"正在做"（v0.17，决议 47）：无编号、置于本页最顶
         // （逾期组之上），组内可上下拖动调序；三档调度模式下都在。
         if (view.inProgress.isNotEmpty) ...[
@@ -234,6 +237,43 @@ class TodayPanel extends StatelessWidget {
       ],
     );
     return _withPlanPull(list);
+  }
+
+  /// 日期行下面那一行（panels/today.md『日期行下面的日签行』）：只在提醒开着、
+  /// 且过了设定时刻才出现；写完仍在，可看可改。与通知的"今天没写"是两个判据。
+  Widget _noteRow(BuildContext context, ThemeData theme) {
+    if (!controller.noteRowVisible) return const SizedBox.shrink();
+    final text = controller.dailyNoteToday;
+    final empty = text.isEmpty;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(18, 0, 18, 4),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(6),
+        onTap: () {
+          final today = DateTime.now();
+          showDailyNoteSheet(
+            context,
+            day: today,
+            initial: controller.noteTextOf(today),
+            onSave: (value) => controller.setDailyNote(today, value),
+          );
+        },
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Text(
+            empty ? '今天一句话…' : text,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              fontSize: 13,
+              color: empty
+                  ? theme.colorScheme.onSurfaceVariant
+                  : theme.colorScheme.onSurface,
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   /// 顶部日期行 + 右端的支线入口（§6.12）。

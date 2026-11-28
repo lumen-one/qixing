@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import '../domain/logbook.dart';
 import '../repository/logbook_repository.dart';
 
@@ -14,13 +16,20 @@ class LogBookService {
 
   LogBook _book = LogBook.empty;
 
+  final StreamController<void> _changes = StreamController<void>.broadcast();
+
   LogBookService({required this.repo});
+
+  /// 每写回一次发一下：日签站按"那天写了没有"决定挂不挂，写完要重排站点表。
+  Stream<void> get changes => _changes.stream;
 
   /// 解析告警（诊断用）。
   List<String> get warnings => repo.warnings;
 
   /// 当前这一份（不可变快照）。
   LogBook get book => _book;
+
+  void dispose() => _changes.close();
 
   /// 读盘（启动 / 文件变更 / 回前台时调；幂等）。
   Future<void> load() async {
@@ -77,6 +86,12 @@ class LogBookService {
     await _write(disk.copyWith(months: disk.withMonthNote(year, month, text)));
   }
 
+  /// 写 / 改某一天的日签。一天只留一条，所以再写就是改；[text] 为空 = 删掉这条。
+  Future<void> setDailyNote(DateTime day, String text) async {
+    final disk = await repo.load();
+    await _write(disk.copyWith(dailyNotes: disk.withDailyNote(day, text)));
+  }
+
   // ---------- 内部 ----------
 
   /// 段与段不重叠：只要共用一天就拒绝，报出撞到的那一段。抛错发生在落盘之前，
@@ -99,5 +114,6 @@ class LogBookService {
   Future<void> _write(LogBook next) async {
     await repo.save(next);
     _book = next;
+    _changes.add(null);
   }
 }

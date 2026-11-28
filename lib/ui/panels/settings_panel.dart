@@ -358,7 +358,41 @@ class _SettingsPanelState extends State<SettingsPanel> {
             trailing: const Icon(Icons.edit_outlined),
             onTap: () => _pickDailyReminderTime(s),
           ),
+        // 每天一句话（决定卡 2026-11-28）：与收尾并排、可单独关；只在"今天还没写"
+        // 时响。22:00 在默认通知时间段之外，与 18:00 收尾同款不吃时间段。
+        SwitchListTile(
+          secondary: const Icon(Icons.edit_note_outlined),
+          title: const Text('每天记一句'),
+          subtitle: const Text('到点提醒写今天的一句话；写完就不响'),
+          value: s.noteReminderEnabled,
+          onChanged: (v) =>
+              _c.updateSettings(s.copyWith(noteReminderEnabled: v)),
+        ),
+        if (s.noteReminderEnabled)
+          ListTile(
+            leading: const Icon(Icons.schedule_outlined),
+            title: const Text('日签提醒时刻'),
+            subtitle: Text(
+                '${fmtClockMinutes(context, s.noteReminderMinutes)}，过点顺延到明天'),
+            trailing: const Icon(Icons.edit_outlined),
+            onTap: () => _pickNoteReminderTime(s),
+          ),
       ];
+
+  /// 日签提醒时刻：与收尾同一个选择器，默认 22:00。
+  Future<void> _pickNoteReminderTime(AppSettings s) async {
+    final picked = await pickTime(
+      context,
+      initial: TimeOfDay(
+        hour: s.noteReminderMinutes ~/ 60,
+        minute: s.noteReminderMinutes % 60,
+      ),
+      title: '每天几点提醒写一句',
+    );
+    if (picked == null) return;
+    await _c.updateSettings(
+        s.copyWith(noteReminderMinutes: picked.hour * 60 + picked.minute));
+  }
 
   /// 收尾时刻：一天里任选，不像响铃时长那样只给几档——几点算"收尾"因人而异。
   Future<void> _pickDailyReminderTime(AppSettings s) async {

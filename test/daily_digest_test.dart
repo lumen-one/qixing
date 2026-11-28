@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qixing/application/daily_digest.dart';
+import 'package:qixing/application/logbook_service.dart';
 import 'package:qixing/application/delivery.dart';
 import 'package:qixing/application/notification_window.dart';
 import 'package:qixing/application/reminder_dispatcher.dart';
@@ -10,6 +11,7 @@ import 'package:qixing/application/task_service.dart';
 import 'package:qixing/domain/reminder.dart';
 import 'package:qixing/domain/schedule.dart';
 import 'package:qixing/domain/time_context.dart';
+import 'package:qixing/repository/memory_logbook_repository.dart';
 import 'package:qixing/repository/memory_task_repository.dart';
 import 'package:qixing/scheduler/slack_scheduler.dart';
 
@@ -96,6 +98,10 @@ void main() {
   Future<ReminderDispatcher> startDispatcher({
     bool enabled = true,
     int minutes = defaultDailyReminderMinutes,
+    // 老用例不挂日签站：多一站会把它们的整张表断言全打乱。
+    bool noteEnabled = false,
+    int noteMinutes = defaultNoteReminderMinutes,
+    LogBookService? logbook,
   }) async {
     final d = ReminderDispatcher(
       service: svc,
@@ -104,6 +110,9 @@ void main() {
       windows: NotificationWindowRule.defaultRule,
       dailyReminderEnabled: enabled,
       dailyReminderMinutes: minutes,
+      noteReminderEnabled: noteEnabled,
+      noteReminderMinutes: noteMinutes,
+      logbook: logbook,
     );
     await d.start();
     return d;
@@ -375,6 +384,65 @@ void main() {
       // 这一件在 18:00 之后就是逾期件，仍算今日页的编号条目。
       expect(notifications.shownList, hasLength(1));
       expect(notifications.shownList.single.draft!.title, '今天还剩 1 件');
+    });
+  });
+
+  group('日签站（第五源）', () {
+    test('今天没写就挂今天；写了随重排撤站、改挂明天', () async {
+      await svc.updateScheduleMode(ScheduleMode.manual);
+      final logbook = LogBookService(repo: MemoryLogBookRepository());
+      final d = await startDispatcher(noteEnabled: true, logbook: logbook);
+
+      expect(alarm.stations.map((s) => s.id), contains('note|2026-10-07'));
+      final today = alarm.stations.firstWhere((s) => s.id == 'note|2026-10-07');
+      expect(today.at, DateTime(2026, 10, 7, 22, 0));
+      expect(today.draft.title, '今天完成 0 件，还剩 0 件',
+          reason: '没有任务也照响：它问的是"今天写了没有"');
+
+      await logbook.setDailyNote(DateTime(2026, 10, 7), '一天都在外面');
+      await Future<void>.delayed(Duration.zero);
+
+      expect(alarm.stations.map((s) => s.id), isNot(contains('note|2026-10-07')));
+      final tomorrow = alarm.stations.firstWhere((s) => s.id == 'note|2026-10-08');
+      expect(tomorrow.draft.title, '今天过完了，记一句');
+      expect(tomorrow.draft.body, isNull);
+      await d.dispose();
+    });
+
+    test('和收尾撞在同一分钟：收尾占位，日签挪到下一分钟', () async {
+      await svc.updateScheduleMode(ScheduleMode.manual);
+      await svc.createTask(
+        title: '没做完',
+        deadline: DateTime(2026, 10, 7, 23, 0),
+      );
+      final logbook = LogBookService(repo: MemoryLogBookRepository());
+      await startDispatcher(
+        minutes: 22 * 60,
+        noteEnabled: true,
+        noteMinutes: 22 * 60,
+        logbook: logbook,
+      );
+
+      final daily = alarm.stations.firstWhere((s) => s.id == 'daily|2026-10-07');
+      expect(daily.at, DateTime(2026, 10, 7, 22, 0));
+      final note = alarm.stations.firstWhere((s) => s.id == 'note|2026-10-07');
+      expect(note.at, DateTime(2026, 10, 7, 22, 1));
+    });
+
+    test('到点前已经写了：带站点回放也不补弹', () async {
+      await svc.updateScheduleMode(ScheduleMode.manual);
+      final logbook = LogBookService(repo: MemoryLogBookRepository());
+      final d = await startDispatcher(noteEnabled: true, logbook: logbook);
+      final station = alarm.stations.firstWhere((s) => s.id == 'note|2026-10-07');
+
+      await logbook.setDailyNote(DateTime(2026, 10, 7), '写过了');
+      await Future<void>.delayed(Duration.zero);
+      // 旧站仍然到点（表是快照）：照那一站的草案回放，但不能弹。
+      alarm.fire(taskId: station.id, at: station.at, draft: station.draft);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+
+      expect(notifications.shownList, isEmpty);
+      await d.dispose();
     });
   });
 }

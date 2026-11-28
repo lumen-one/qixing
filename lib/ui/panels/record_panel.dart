@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../../domain/logbook.dart';
 import '../app_controller.dart';
+import '../dialogs/daily_note_sheet.dart';
 import '../theme.dart';
 
 const List<String> _weekLabels = ['一', '二', '三', '四', '五', '六', '日'];
@@ -478,22 +479,75 @@ class _RecordPanelState extends State<RecordPanel> {
     return Stack(children: children);
   }
 
-  /// 点某一天：只把覆盖它的那张卡滚到可见并高亮，不负责让文字出现。
+  /// 点某一天：把覆盖它的那张卡滚到可见并高亮，同时弹当天的 sheet
+  /// （这一天的一句话 + 覆盖这一天的记录段）。
   void _selectDay(DateTime day) {
     setState(() => _selected = day);
     final index = _visibleLogs().indexWhere((l) => l.covers(day));
-    if (index < 0) return;
-    final key = GlobalObjectKey('log-card-$index');
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final ctx = key.currentContext;
-      if (ctx == null || !ctx.mounted) return;
-      Scrollable.ensureVisible(
-        ctx,
-        duration: const Duration(milliseconds: 240),
-        curve: Curves.easeOutCubic,
-        alignment: 0.15,
-      );
-    });
+    if (index >= 0) {
+      final key = GlobalObjectKey('log-card-$index');
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final ctx = key.currentContext;
+        if (ctx == null || !ctx.mounted) return;
+        Scrollable.ensureVisible(
+          ctx,
+          duration: const Duration(milliseconds: 240),
+          curve: Curves.easeOutCubic,
+          alignment: 0.15,
+        );
+      });
+    }
+    _openDaySheet(day);
+  }
+
+  /// 当天 sheet：日签可写；有记录段就带一条正文（只读，点卡片另走编辑）。
+  Future<void> _openDaySheet(DateTime day) async {
+    final logs = _visibleLogs();
+    final index = logs.indexWhere((l) => l.covers(day));
+    final segment = index < 0 ? null : logs[index];
+    await showDailyNoteSheet(
+      context,
+      day: day,
+      initial: widget.controller.noteTextOf(day),
+      onSave: (text) => widget.controller.setDailyNote(day, text),
+      footer: segment == null
+          ? null
+          : _daySheetSegment(Theme.of(context), segment),
+    );
+  }
+
+  Widget _daySheetSegment(ThemeData theme, LogSegment segment) {
+    final muted = theme.colorScheme.onSurfaceVariant;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          width: 3,
+          height: 34,
+          margin: const EdgeInsets.only(top: 2),
+          color: _colorOf(theme, segment),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '这一段',
+                style: theme.textTheme.labelSmall?.copyWith(color: muted),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                segment.text.trim().isEmpty ? '（没写文字）' : segment.text,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodySmall,
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
   }
 
   // ---------- 月记 ----------

@@ -1,0 +1,115 @@
+import 'package:flutter/material.dart';
+
+/// 日签的单行编辑 sheet（面板今日页那一行、记录页点某天共用）。
+///
+/// **关掉就保存**：只有一句话，没有取消按钮——想撤回就把字删空（空 = 没写）。
+/// [footer] 留给记录页放"覆盖这一天的记录段"，面板那边不传。
+Future<void> showDailyNoteSheet(
+  BuildContext context, {
+  required DateTime day,
+  required String initial,
+  required Future<void> Function(String text) onSave,
+  Widget? footer,
+}) async {
+  // 输入框自己的 controller 归 sheet 管（路由退场动画期间还要重建，提前 dispose
+  // 会撞上"used after being disposed"）。这里只接住最后一次输入，关掉之后再存。
+  var latest = initial;
+  await showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    builder: (ctx) => _DailyNoteSheet(
+      day: day,
+      initial: initial,
+      footer: footer,
+      onChanged: (value) => latest = value,
+    ),
+  );
+  final text = latest.trim();
+  if (text != initial.trim()) await onSave(text);
+}
+
+class _DailyNoteSheet extends StatefulWidget {
+  final DateTime day;
+  final String initial;
+  final Widget? footer;
+  final ValueChanged<String> onChanged;
+
+  const _DailyNoteSheet({
+    required this.day,
+    required this.initial,
+    required this.onChanged,
+    this.footer,
+  });
+
+  @override
+  State<_DailyNoteSheet> createState() => _DailyNoteSheetState();
+}
+
+class _DailyNoteSheetState extends State<_DailyNoteSheet> {
+  late final TextEditingController _text =
+      TextEditingController(text: widget.initial);
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                _dayLabel(widget.day),
+                style: theme.textTheme.bodySmall
+                    ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+              ),
+              const SizedBox(height: 4),
+              TextField(
+                controller: _text,
+                autofocus: true,
+                maxLines: 1,
+                textInputAction: TextInputAction.done,
+                style: const TextStyle(fontSize: 13),
+                decoration: const InputDecoration(
+                  hintText: '今天一句话…',
+                  isDense: true,
+                  border: InputBorder.none,
+                  contentPadding: EdgeInsets.zero,
+                ),
+                onChanged: widget.onChanged,
+                onSubmitted: (_) => Navigator.of(context).pop(),
+              ),
+              const SizedBox(height: 4),
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  child: const Text('完成'),
+                ),
+              ),
+              if (widget.footer != null) ...[
+                const SizedBox(height: 2),
+                widget.footer!,
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+String _dayLabel(DateTime d) {
+  const weeks = ['一', '二', '三', '四', '五', '六', '日'];
+  return '${d.month} 月 ${d.day} 日 · 周${weeks[d.weekday - 1]}';
+}
