@@ -129,13 +129,26 @@ IMPORTANCE_HIGH——横幅必现，区别只在有没有声音与震动，`sile
 
 | 层                | 位置                                                    | 职责                                                                                                     |
 | ----------------- | ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| 原生命令/事件通道 | `gtd/overlay`（MethodChannel）                          | 上行：`notifyReady` / `collapse` / `expand` / `openApp{target,routineId}` / `panelWidth{dp}`；下行：`state{expanded,dockedRight,handleCenterY}` / `panelDrag{dx}` / `panelDragEnd{open}` / `quickNoteStart` / `quickNoteCancel` / `quickNoteOpen{x,y}` |
+| 原生命令/事件通道 | `gtd/overlay`（MethodChannel）                          | 上行：`notifyReady` / `collapse` / `expand` / `openApp{target,routineId}` / `panelWidth{dp}`；下行：`state{expanded,dockedRight,handleCenterY}` / `panelDrag{dx}` / `panelDragEnd{open}` / `quickNoteStart` / `quickNoteCancel` / `quickNoteOpen{x,y}` / `openAndFocus{taskId,noteDay,page}` |
 | 第二个引擎入口    | `lib/overlay_main.dart`（DartEntrypoint `overlayMain`） | 只剩入口与装配：装配**同一套** domain/application（自己的实例）；通道桥与面板宿主壳 `OverlayBridge` / `OverlayPanelShell` 在 `lib/ui/overlay/`                        |
 | 面板本体          | `lib/ui/panels/side_panel.dart`                         | `SidePanel` / `PullOverlayReveal` / `QuickNoteLayer`（拖出头快记）/ `PanelOnboardDialog`：**悬浮面板与 App 内抽屉共用同一份**（快记只在悬浮窗用） |
 | 窗口              | 原生 `OverlayHandleService`                             | 全屏**透明** `TYPE_APPLICATION_OVERLAY` 窗口承载引擎的 FlutterView；展开时隐藏原生把手                   |
 
 > `handleCenterY`（逻辑像素）= 原生把手的中心 Y：面板垂直居中于它（ui-interaction.md
 > [把手与面板](../panels/handle.md)）；字段缺失（老版本原生 / 桌面）时 Dart 侧贴顶展开，向后兼容。
+
+**反向通道（应用 → 面板）**：`gtd/native` 的 `expandOverlay{focusTaskId,focusNoteDay,page}`
+是同一条链路的反方向。原生先查悬浮窗权限，没权限回 false；有权限把请求交给
+`OverlayHandleService`（action intent 拉起或复用已有实例，**不新开进程**），由它
+`expandPanel()`。返回值只代表"请求已受理"（权限 + 启动没抛异常），**不代表面板已可见**；
+真正确认要看随后的 `openAndFocus`。原生把请求存成"最后一次为准"的待投递项，面板 Dart
+就绪后（已经展开就立即）经 `gtd/overlay` 下发 `openAndFocus`；面板收起时清掉未投递项。
+`page` 取 `today` / `notes` / `pool` / `completed` / `plan`，认不出或三项全空时落
+`default_page`；`plan` = 今日页 + 编排覆盖页。带定位的展开**优先于**默认页与"今日页先亮
+编排"那条习惯：`page: today` 明确关掉编排覆盖页，`focusTaskId` 翻到目标页后不再被默认页
+盖回去。应用收到 `notificationTap` 一律先走 `expandOverlay`（任务 id / `note|<日期>` /
+`daily|<日期>` / `plan|…` 各按契约传），返回 false 才回落到抽屉定位；原生降级路径发出的
+`overlayHandleOpened` 只表示"面板起不来"，应用收到即置 `panelUnavailable` 并开抽屉。
 
 边界（写死，避免两个引擎打架）：
 
