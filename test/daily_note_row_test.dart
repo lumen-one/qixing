@@ -80,4 +80,23 @@ void main() {
     expect(find.text('一天都在外面'), findsOneWidget, reason: '写完仍在，可看可改');
     expect(find.text('今天一句话…'), findsNothing);
   });
+
+  testWidgets('定位到日签：高亮一次后自己清掉（用完即清）', (tester) async {
+    final controller = await build(tester);
+    await controller.updateSettings(controller.settings.copyWith(
+      noteReminderEnabled: true,
+      noteReminderMinutes: 0,
+    ));
+    await pump(tester, controller);
+
+    controller.locateNoteDay(DateTime.now());
+    await tester.pump();
+    expect(controller.focusedNoteDay, isNotNull);
+    expect(find.text('今天一句话…'), findsOneWidget);
+
+    await tester.pump(const Duration(milliseconds: 1300));
+    await tester.pump();
+    expect(controller.focusedNoteDay, isNull,
+        reason: '定位是"看这里"的提示，不是常驻选中态');
+  });
 }

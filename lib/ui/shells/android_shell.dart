@@ -18,10 +18,14 @@ import '../widgets/task_selection.dart';
 
 /// 安卓壳（§5.1 shells / ui-interaction.md §6）：
 /// - App 主体 = 设置页（"App 主体几乎不开"）；
-/// - 四页清单只在**抽屉**里（左侧滑或 AppBar 菜单呼出），页序见 `ui/panel_pages.dart`；
+/// - 四页清单在**悬浮面板**里（页序见 `ui/panel_pages.dart`）；抽屉只是面板不可用
+///   时的兜底，不是并列的第二套清单；
 /// - **侧边栏本体只有系统级悬浮面板那一套**：贴屏把手恒开（`docs/panels/handle.md`），
-///   App 内不再有自己的一份把手与滑出面板。系统把手在应用前台时收起，这段在应用里的
-///   时间由抽屉接上——每个场景恰好一个入口。
+///   **应用在前台也显示、也能拉开**（面板盖在应用上，收起回应用）；
+/// - 抽屉按 [AppController.canUsePanel] 条件化：有可用面板时没有菜单按钮、不接边缘
+///   滑动，任务只能从把手拉出面板进；没有可用面板（没权限 / 本次运行展开失败过）时
+///   才露出菜单。抽屉本体始终在树上——`expandOverlay` 失败的兜底要能程序化打开它，
+///   定位到某一件（[AppController.focusPage]）。
 class AndroidShell extends StatefulWidget {
   final AppController controller;
 
@@ -120,23 +124,31 @@ class _AndroidShellState extends State<AndroidShell> {
   @override
   Widget build(BuildContext context) {
     final controller = widget.controller;
+    final canUsePanel = controller.canUsePanel;
     return ReminderListener(
       controller: controller,
       child: Scaffold(
         key: _scaffoldKey,
         appBar: AppBar(
           title: const Text('启行'),
-          leading: IconButton(
-            tooltip: '菜单',
-            icon: const Icon(Icons.menu),
-            onPressed: _openDrawer,
-          ),
+          // 不能让 AppBar 自己按"有 drawer"补一颗菜单：抽屉在面板可用时也要挂在
+          // 树上（程序化兜底），但入口不该出现。leading 由这里显式决定。
+          automaticallyImplyLeading: false,
+          leading: canUsePanel
+              ? null
+              : IconButton(
+                  tooltip: '菜单',
+                  icon: const Icon(Icons.menu),
+                  onPressed: _openDrawer,
+                ),
         ),
         drawer: _DrawerFallback(
           key: ValueKey(_drawerSeq),
           controller: controller,
           initialPage: _drawerPage,
         ),
+        // 面板可用 = 抽屉没有入口（菜单已隐藏），边缘滑动也关掉，免得成为第二条路。
+        drawerEnableOpenDragGesture: !canUsePanel,
         body: SettingsPanel(controller: controller),
         // 右下角不摆『侧边栏』按钮（§6.0）：抽屉与把手已经各管一个场景。
       ),

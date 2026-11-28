@@ -17,6 +17,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
 import android.util.TypedValue
@@ -61,8 +62,10 @@ import kotlin.math.min
  *   （它同时是 ROM 不认手势排除区时的兜底入口，删除的代价登记在文档里）。展开
  *   只剩拖动一条路；引擎或视图创建失败时 [expandPanel] 仍会回退到
  *   `startActivity(MainActivity, openPanel=true)`，保证永远有可用入口；
- * - 展开时把手隐藏，收起后按宿主前后台状态决定是否重新显示；
- * - 宿主在前台（[notifyHostForeground] true）→ 收起面板 + 隐藏把手（有应用内把手）；
+ * - 展开时把手隐藏，收起后回到贴边（**宿主在前台也显示**，面板就盖在应用上）；
+ * - 宿主回到前台（[notifyHostForeground] true）→ 收起面板，但**不隐藏把手**；
+ *   只有"从别的应用回来"才收，面板自己抢一次焦点造成的 pause/resume 不算
+ *   （见 [FOREGROUND_RETURN_MIN_MS]）；
  * - [setEnabled] false → 销毁引擎、移除面板与把手、停服务；
  * - 手柄只竖向移动（**位置可上锁**：[setLocked] true 时拖不动 y）、贴边停靠、
  *   位置持久化（v1.5 行为保持不变）。
@@ -79,6 +82,17 @@ class OverlayHandleService : Service() {
             "com.lumenone.qixing.action.OVERLAY_HOST_FOREGROUND"
         const val ACTION_HOST_BACKGROUND =
             "com.lumenone.qixing.action.OVERLAY_HOST_BACKGROUND"
+
+        /**
+         * 应用 → 面板的反向通道（`gtd/native` 的 `expandOverlay`）落成的服务动作：
+         * 拉起（或复用）服务，把面板展开，并把 extras 里的定位请求存成待投递项。
+         */
+        const val ACTION_EXPAND_PANEL =
+            "com.lumenone.qixing.action.OVERLAY_EXPAND_PANEL"
+
+        /** `ACTION_EXPAND_PANEL` 的定位参数（都可空）。 */
+        const val EXTRA_FOCUS_NOTE_DAY = "focusNoteDay"
+        const val EXTRA_FOCUS_PAGE = "focusPage"
 
         /** 悬浮面板 ↔ 它自己的 isolate（Dart `overlayMain`）。 */
         const val CHANNEL_OVERLAY = "gtd/overlay"
@@ -240,6 +254,15 @@ class OverlayHandleService : Service() {
         private const val ENGINE_WARM_DELAY_MS = 2_000L
 
         /**
+         * "回到前台"多快才算复用了上次的后台态（ms）。
+         *
+         * 面板是可聚焦的全屏 overlay：挂上/摘掉时，底下 Activity 可能被 ROM 走一次
+         * pause→resume（不是用户真的切回来）。这中间的间隔远小于一次真实的应用切换；
+         * 小于这个阈值就不收面板——否则"从 App 里拉出面板"会被自己的 resume 收掉。
+         */
+        private const val FOREGROUND_RETURN_MIN_MS = 600L
+
+        /**
          * 预热窗口额外带的 FLAG（§6.0）：**不接触摸、不抢焦点**。
          *
          * 它是 MATCH_PARENT 的全屏窗口，面板还没展开时放开这两条就等于把整个屏幕
@@ -315,7 +338,7 @@ class OverlayHandleService : Service() {
 
         /**
          * 本应用进退前台时调用（[MainActivity] 的 onResume/onPause）：
-         * 前台 → **收起面板** + 手柄隐藏；后台 → 面板保持收起，手柄显示。
+         * 前台 → **收起面板**（把手照常显示）；后台 → 面板保持收起，把手显示。
          *
          * 服务没在跑（被系统回收等）时，只在用户确实开过把手的情况下重新拉起，
          * 不会因为"应用回到前台"就凭空开一个悬浮窗。
@@ -424,8 +447,19 @@ class OverlayHandleService : Service() {
     /** true = 贴右边；false = 贴左边。默认右边。 */
     private var dockedRight = true
 
-    /** 本应用是否在前台（在前台时把手隐藏，避免盖住自己的界面）。 */
+    /** 本应用是否在前台（在前台时把手仍然显示；面板展开照旧）。 */
     private var hostForeground = false
+
+    /** 上一次退到后台的时刻（uptimeMillis）：见 [FOREGROUND_RETURN_MIN_MS]。 */
+    private var lastHostPauseAt = 0L
+
+    /**
+     * 反向通道的待投递定位（`expandOverlay` → `openAndFocus`），**最后一次为准**。
+     *
+     * 面板引擎没起来 / 还没展开时先存在这里；`notifyReady` 或 `expandPanel` 之后
+     * 交给 `gtd/overlay`。收起时清掉——下一次展开不该落回上一条通知的目标。
+     */
+    private var pendingFocus: Map<String, Any?>? = null
 
     /** 把手竖向位置是否上锁（[KEY_LOCKED]）：锁上时拖拽不再改 y。 */
     private var handleLocked = false
@@ -519,9 +553,9 @@ class OverlayHandleService : Service() {
         if (!panelExpanded && panelWarm) cooldownPanel()
     }
 
-    /** 服务起来后预热第二个引擎（见 [ENGINE_WARM_DELAY_MS]）。 */
+    /** 服务起来后预热第二个引擎（见 [ENGINE_WARM_DELAY_MS]）：前台也热。 */
     private val engineWarmup = Runnable {
-        if (overlayEngine == null && !hostForeground) ensureOverlayEngine()
+        if (overlayEngine == null) ensureOverlayEngine()
     }
 
     private var density = 1f
@@ -588,16 +622,39 @@ class OverlayHandleService : Service() {
             ACTION_HOST_FOREGROUND -> setHostForeground(true)
             ACTION_HOST_BACKGROUND -> setHostForeground(false)
         }
+        // 反向通道：先把定位请求存下来（最后一次为准），等 addHandle 之后展开。
+        val expandRequested = intent?.action == ACTION_EXPAND_PANEL
+        if (expandRequested && intent != null) pendingFocus = readFocus(intent)
         addHandle()
         // 服务起来就把第二个引擎预热上（§6.0）：只在"退到后台"才热的话，开机 /
         // 被系统重建后的第一次拉开得先建引擎、等 isolate 把整个核心装配完，那一段
-        // 比窗口冷更贵（表现为"拖的时候面板不出来、松手才开"）。
-        if (overlayEngine == null && !hostForeground) {
+        // 比窗口冷更贵（表现为"拖的时候面板不出来、松手才开"）。**应用在前台也热**：
+        // 从 App 里第一次拉面板时引擎已在，不必等 isolate。
+        if (overlayEngine == null) {
             mainHandler.removeCallbacks(engineWarmup)
             mainHandler.postDelayed(engineWarmup, ENGINE_WARM_DELAY_MS)
         }
+        // 把手都没挂上（addHandle 已发 overlayHandleFailed 并 stopSelf）时不再展开：
+        // 应用那边已经改走抽屉，别一边开抽屉一边弹面板。
+        if (expandRequested && handleView != null) expandPanel()
         return START_STICKY
     }
+
+    /** `ACTION_EXPAND_PANEL` 的三个可空参数 → 待投递的 `openAndFocus` 载荷。 */
+    private fun readFocus(intent: Intent): Map<String, Any?>? {
+        val focus = mutableMapOf<String, Any?>()
+        intent.getStringExtra(MainActivity.EXTRA_FOCUS_TASK_ID)
+            ?.takeIf { it.isNotEmpty() }
+            ?.let { focus["taskId"] = it }
+        intent.getStringExtra(EXTRA_FOCUS_NOTE_DAY)
+            ?.takeIf { it.isNotEmpty() }
+            ?.let { focus["noteDay"] = it }
+        intent.getStringExtra(EXTRA_FOCUS_PAGE)
+            ?.takeIf { it.isNotEmpty() }
+            ?.let { focus["page"] = it }
+        return focus.ifEmpty { null }
+    }
+
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
@@ -617,10 +674,11 @@ class OverlayHandleService : Service() {
 
     /**
      * 从最近任务划掉卡片。`stopWithTask=false` 已经挡住系统的默认停止，这里只做两件
-     * 收尾：**把手必须露出来**（Activity 没了，若 `hostForeground` 停在 true，把手会被
-     * [applyVisibility] 一直藏着），以及视图丢了就补一个（[addHandle] 幂等）。
+     * 收尾：**宿主态回到后台**（Activity 没了，别把前台态留在 true），以及视图丢了
+     * 就补一个（[addHandle] 幂等）。
      *
-     * 不碰面板与引擎：用户划掉的是应用，不是把手。
+     * 不碰面板与引擎：用户划掉的是应用，不是把手。把手在前台也显示，所以这里不需要
+     * 靠"退到后台"把它露出来。
      */
     override fun onTaskRemoved(rootIntent: Intent?) {
         setHostForeground(false)
@@ -718,6 +776,11 @@ class OverlayHandleService : Service() {
             handleView = null
             barView = null
             layoutParams = null
+            // 把手挂不上 = App 里没有可用入口：告诉主引擎去露抽屉（§10）。
+            NativeEventQueue.publish(
+                applicationContext,
+                mapOf("type" to "overlayHandleFailed"),
+            )
             stopSelf()
             return
         }
@@ -743,42 +806,53 @@ class OverlayHandleService : Service() {
     }
 
     /**
-     * 把手可见性：**面板展开**或**宿主在前台**时隐藏，其余显示。
+     * 把手可见性：**面板展开**、快记方块、快记输入条三种状态隐藏，其余（包括宿主
+     * 在前台）显示。
      *
-     * 两者任一满足都不该出现把手：面板展开时把手会被面板遮住/碍事，
-     * 宿主在前台时应用内有自己的把手。
+     * 前台不再隐藏：App 里没有第二套把手，`expandOverlay` 与用户手拖都要靠这一条。
+     * 面板展开时它会被面板遮住/碍事，所以让位；收起后 [applyVisibility] 把它放回来。
      */
     private fun applyVisibility() {
         val view = handleView ?: return
-        val hide = hostForeground || panelExpanded || quickNote || quickNoteShowing
+        val hide = panelExpanded || quickNote || quickNoteShowing
         val target = if (hide) View.GONE else View.VISIBLE
         if (view.visibility != target) view.visibility = target
         // 隐藏一轮之后再显示，排除区可能被丢掉：重新声明一次（幂等）。
         if (!hide) declareGestureExclusion(view)
     }
 
-    /** 应用进退前台。契约：进前台要**收起面板** + 隐藏把手。 */
+    /**
+     * 应用进退前台。契约：**进前台收起面板，但不隐藏把手**（面板可以就盖在应用上，
+     * 收起回应用）；前台第一次从 App 里拉面板也走同一条把手。
+     *
+     * 只认"从别的应用回来"这一种：面板是可聚焦 overlay，挂上/摘掉时底层 Activity
+     * 可能被 ROM 走一次 pause→resume；间隔小于 [FOREGROUND_RETURN_MIN_MS] 视为
+     * 面板自己造成的重入，不收。
+     */
     private fun setHostForeground(foreground: Boolean) {
         if (hostForeground == foreground) {
             applyVisibility()
             return
         }
         hostForeground = foreground
-        // 进前台要收起面板；快记（方块态或输入条）同样不能留着——用户已经进应用了。
         if (foreground) {
-            if (panelExpanded || quickNote || quickNoteShowing) {
-                collapsePanel(notifyDart = true)
+            val returnedFromBackground = lastHostPauseAt == 0L ||
+                SystemClock.uptimeMillis() - lastHostPauseAt >= FOREGROUND_RETURN_MIN_MS
+            if (returnedFromBackground) {
+                // 用户切回 App = 不想看面板：收起（含快记方块/输入条）。
+                if (panelExpanded || quickNote || quickNoteShowing) {
+                    collapsePanel(notifyDart = true)
+                }
+                // 预热窗口也不能留着：它虽然碰不着，毕竟全屏压在应用上面（§6.0）。
+                cooldownPanel()
             }
-            // 预热窗口也不能留着：它虽然碰不着，毕竟全屏压在应用上面（§6.0）。
-            cooldownPanel()
-        }
-        applyVisibility()
-        if (!foreground) {
+        } else {
+            lastHostPauseAt = SystemClock.uptimeMillis()
             // 退到后台就预热第二个引擎：用户接下来多半要拉把手，而跟手拉开要求
-            // 面板窗口在拖动中就已经挂上、Dart 已在渲染（§6.0）。引擎此后常驻，
-            // 与"首次展开后本就常驻"相比只差在早晚。
+            // 面板窗口在拖动中就已经挂上、Dart 已在渲染（§6.0）。引擎此后常驻。
             mainHandler.post { ensureOverlayEngine() }
         }
+        applyVisibility()
         Log.i(TAG, "overlay handle hostForeground=$foreground")
     }
 
@@ -1584,6 +1658,9 @@ class OverlayHandleService : Service() {
      */
     private fun expandPanel() {
         if (panelExpanded) {
+            // 已经展开：定位请求立刻生效（Dart 侧不会再有 expanded 那一拍）。
+            // 先发定位、再发状态（delivery.md）：宿主收到定位就跳过默认页。
+            sendPendingFocus()
             notifyOverlayState()
             return
         }
@@ -1602,12 +1679,37 @@ class OverlayHandleService : Service() {
         panelWarm = false
         mainHandler.removeCallbacks(panelWarmCooldown)
         applyVisibility()
+        // 先定位、后状态：Dart 收到 openAndFocus 就把"这次展开带定位"记下来，
+        // 随后那一拍展开不会再亮默认页/编排（不会先闪一下别的页）。
+        sendPendingFocus()
         notifyOverlayState()
         Log.i(TAG, "overlay panel expanded")
     }
 
+    /**
+     * 把待投递的定位交给面板（`gtd/overlay` 的 `openAndFocus`）。
+     *
+     * 引擎没就绪时**留着**：`notifyReady` / 下一次展开会再试。投递失败也留着，
+     * 面板收起时由 [collapsePanel] 清掉。
+     */
+    private fun sendPendingFocus() {
+        if (!overlayReady) return
+        val focus = pendingFocus ?: return
+        val channel = overlayChannel
+        if (channel == null) return
+        try {
+            channel.invokeMethod("openAndFocus", focus)
+            pendingFocus = null
+        } catch (t: Throwable) {
+            Log.w(TAG, "openAndFocus delivery failed: ${t.message}")
+        }
+    }
+
     /** 收起面板：移除窗口，引擎保活（下次展开状态还在）。 */
     private fun collapsePanel(notifyDart: Boolean) {
+        // 收起 = 这一轮定位结束了：下一次展开不该落回上一条通知的目标。
+        pendingFocus = null
+
         // 跟手拉开"滑回"走这条路摘窗口：兜底 Runnable 可以退了。
         mainHandler.removeCallbacks(pullCloseFallback)
         if (!panelExpanded && panelView == null) {
@@ -1638,15 +1740,25 @@ class OverlayHandleService : Service() {
         Log.i(TAG, "overlay panel collapsed")
     }
 
-    /** 引擎起不来时的降级入口（v1.5 行为）。 */
+    /**
+     * 引擎起不来时的降级入口（v1.5 行为）。
+     *
+     * 把这一轮的定位一起带出去：应用收到 `overlayHandleOpened` 时既知道"面板不可用"，
+     * 也能直接按 taskId / noteDay / page 定位到抽屉里那一项——否则点通知只会落到默认页。
+     */
     private fun fallbackOpenApp() {
+        val focus = pendingFocus
+        pendingFocus = null
         setHostForeground(true)
-        NativeEventQueue.publish(applicationContext, mapOf("type" to "overlayHandleOpened"))
+        val event = mutableMapOf<String, Any?>("type" to "overlayHandleOpened")
+        focus?.let { event.putAll(it) }
+        NativeEventQueue.publish(applicationContext, event)
         try {
+            // 不再带 EXTRA_OPEN_PANEL：抽屉由上面那条事件打开。带上的话 Activity
+            // 会再发一条不带定位的 `overlayHandleOpened`，把刚定位到的页冲回默认页。
             startActivity(
                 Intent(applicationContext, MainActivity::class.java).apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                    putExtra(MainActivity.EXTRA_OPEN_PANEL, true)
                 }
             )
         } catch (t: Throwable) {
@@ -1902,6 +2014,9 @@ class OverlayHandleService : Service() {
                 "notifyReady" -> {
                     overlayReady = true
                     result.success(true)
+                    // 定位先于状态：宿主看到定位就把"这次展开带定位"记下来，
+                    // 随后那拍展开不再落默认页（delivery.md）。
+                    sendPendingFocus()
                     sendStateWhenDartIsListening()
                 }
                 "collapse" -> {

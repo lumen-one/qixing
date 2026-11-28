@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
@@ -242,37 +243,38 @@ class TodayPanel extends StatelessWidget {
   /// 日期行下面那一行（panels/today.md『日期行下面的日签行』）：只在提醒开着、
   /// 且过了设定时刻才出现；写完仍在，可看可改。与通知的"今天没写"是两个判据。
   Widget _noteRow(BuildContext context, ThemeData theme) {
-    if (!controller.noteRowVisible) return const SizedBox.shrink();
-    final text = controller.dailyNoteToday;
-    final empty = text.isEmpty;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(18, 0, 18, 4),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(6),
-        onTap: () {
-          final today = DateTime.now();
-          showDailyNoteSheet(
-            context,
-            day: today,
-            initial: controller.noteTextOf(today),
-            onSave: (value) => controller.setDailyNote(today, value),
-          );
-        },
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 4),
-          child: Text(
-            empty ? '今天一句话…' : text,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.bodyMedium?.copyWith(
-              fontSize: 13,
-              color: empty
-                  ? theme.colorScheme.onSurfaceVariant
-                  : theme.colorScheme.onSurface,
-            ),
-          ),
-        ),
-      ),
+    if (!controller.noteRowVisible) {
+      // 行不在 = 没有高亮的靶：把定位清掉，别等 22:00 之后突然亮一下。
+      if (controller.focusedNoteDay != null) {
+        WidgetsBinding.instance.addPostFrameCallback(
+          (_) => controller.clearNoteFocus(),
+        );
+      }
+      return const SizedBox.shrink();
+    }
+    final today = DateTime.now();
+    final todayMark = dayMark(today);
+    final focused = controller.focusedNoteDay == todayMark;
+    // 跨日留下的旧 focus（昨天那条通知）没有靶：清掉，别让它一直挂着。
+    if (!focused && controller.focusedNoteDay != null) {
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => controller.clearNoteFocus(),
+      );
+    }
+    return _DailyNoteRow(
+      key: const ValueKey('daily-note-row'),
+      controller: controller,
+      theme: theme,
+      focused: focused,
+      text: controller.dailyNoteToday,
+      onTap: () {
+        showDailyNoteSheet(
+          context,
+          day: today,
+          initial: controller.noteTextOf(today),
+          onSave: (value) => controller.setDailyNote(today, value),
+        );
+      },
     );
   }
 
@@ -484,4 +486,103 @@ class _GroupHeader extends StatelessWidget {
           ],
         ),
       );
+}
+
+/// 日期行下面那一行（今日页唯一可写的一句）。
+///
+/// 普通状态是一行 13px 文本；反向通道把"日签"定位过来时（`focusedNoteDay`），
+/// 底色亮一下再淡出（约 1.2 秒），随后自己清掉 focus——它是"看这里"的提示，
+/// 不是常驻选中态。任务高亮（`focusedTaskId`）是常亮边框，两者刻意不同：
+/// 日签是一行文本，留一圈边框比亮一下更像出错了。
+class _DailyNoteRow extends StatefulWidget {
+  final AppController controller;
+  final ThemeData theme;
+  final bool focused;
+  final String text;
+  final VoidCallback onTap;
+
+  const _DailyNoteRow({
+    super.key,
+    required this.controller,
+    required this.theme,
+    required this.focused,
+    required this.text,
+    required this.onTap,
+  });
+
+  @override
+  State<_DailyNoteRow> createState() => _DailyNoteRowState();
+}
+
+class _DailyNoteRowState extends State<_DailyNoteRow>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _flash;
+  Timer? _clear;
+
+  @override
+  void initState() {
+    super.initState();
+    _flash = AnimationController(vsync: this);
+    if (widget.focused) _startFlash();
+  }
+
+  @override
+  void didUpdateWidget(covariant _DailyNoteRow oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.focused && !oldWidget.focused) _startFlash();
+  }
+
+  void _startFlash() {
+    _clear?.cancel();
+    _flash.value = 1;
+    _flash.animateTo(0,
+        duration: const Duration(milliseconds: 1200), curve: Curves.easeOut);
+    // 动画走完再清：中途被别的定位覆盖时，controller 里已经是新值，清掉的是旧的。
+    _clear = Timer(const Duration(milliseconds: 1250), () {
+      if (mounted) widget.controller.clearNoteFocus();
+    });
+  }
+
+  @override
+  void dispose() {
+    _clear?.cancel();
+    _flash.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final empty = widget.text.isEmpty;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(18, 0, 18, 4),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(6),
+        onTap: widget.onTap,
+        child: AnimatedBuilder(
+          animation: _flash,
+          builder: (context, child) => DecoratedBox(
+            decoration: BoxDecoration(
+              color: AppColors.accent.withValues(alpha: 0.14 * _flash.value),
+              borderRadius: BorderRadius.circular(6),
+            ),
+            child: child,
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Text(
+              empty ? '今天一句话…' : widget.text,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: widget.theme.textTheme.bodyMedium?.copyWith(
+                fontSize: 13,
+                color: empty
+                    ? widget.theme.colorScheme.onSurfaceVariant
+                    : widget.theme.colorScheme.onSurface,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

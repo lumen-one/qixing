@@ -162,6 +162,19 @@ class AppController extends ChangeNotifier {
   String? _settingsFocusRoutineId;
   int _panelCloseRequest = 0;
 
+  /// 本次运行里"面板不可用"的判定（ui-interaction.md §10）。
+  ///
+  /// 一旦置上就留到进程结束：它管的是"要不要把抽屉入口露出来"，不是实时状态。
+  /// 触发点两条——没有悬浮窗权限（见 [canUsePanel]），或 [expandOverlay] 返回 false /
+  /// 原生降级（`overlayHandleOpened` / `overlayHandleFailed`）。
+  bool _panelUnavailable = false;
+
+  /// 悬浮窗权限的缓存；null = 还没查过（先按"有"处理，启动后刷新一次）。
+  bool? _overlayGranted;
+
+  /// 面板里要聚焦的日签日期（`yyyy-MM-dd`）；TodayPanel 高亮一次后清掉。
+  String? _focusedNoteDay;
+
   ShownNotification? get lastReminder => _lastReminder;
 
   AppSettings get settings => _settings;
@@ -230,6 +243,22 @@ class AppController extends ChangeNotifier {
 
   /// 定位请求应翻到哪一页（页序号，页序见 `ui/panel_pages.dart`）。
   int get focusPage => _focusPage;
+
+  /// 面板里要聚焦的日签（`yyyy-MM-dd`）；null = 不聚焦。
+  String? get focusedNoteDay => _focusedNoteDay;
+
+  /// 面板是否"不可用"（本次运行已判定）。见 [_panelUnavailable]。
+  bool get panelUnavailable => _panelUnavailable;
+
+  /// App 内要不要把抽屉入口露出来：没有可用面板时才露。
+  ///
+  /// 两条判据任一成立即"不可用"：悬浮窗权限被拒，或本次运行
+  /// [expandOverlay] 失败过 / 原生降级过。权限还没查（null）时按"可用"处理，
+  /// 启动那一次刷新会在首帧后纠正。
+  bool get canUsePanel => !_panelUnavailable && (_overlayGranted ?? true);
+
+  /// 悬浮窗权限（缓存值；没查过按"有"）。
+  bool get overlayGranted => _overlayGranted ?? true;
 
   /// 展开后默认停在哪一页（设置项 `default_page`；缺键 / 认不出的 id 回落今日清单）。
   PanelPage get defaultPanelPage => panelPageFromId(_settings.defaultPage);
@@ -909,6 +938,7 @@ class AppController extends ChangeNotifier {
   /// 启动时装配：读设置 + 周期实例生成 + 挂起件回挂 + 定期挑（system 订阅者语义）。
   Future<void> bootstrap() async {
     await _loadSettings();
+    await refreshOverlayAvailability();
     await syncRoutineInstances();
     await service.resumeDailyInProgress(); // 隔了一夜才启动：挂起件回挂（决议 47）
     await maybePickForToday();
@@ -937,6 +967,7 @@ class AppController extends ChangeNotifier {
   /// 回到前台：SAF 无文件监听时靠它回流（附录 B），同时补当天的实例。
   Future<void> onResumed() async {
     await refresh();
+    await refreshOverlayAvailability();
     await syncRoutineInstances();
     await syncNow(); // 回前台补一轮同步（§4.4；未接入主机时是无操作）
   }
@@ -1476,6 +1507,10 @@ class AppController extends ChangeNotifier {
   /// 申请一项权限；返回申请后的状态（被拒 = false，UI 按 §11 降级）。
   Future<bool> ensurePermission(PermissionKind kind) async {
     final ok = await permissions?.ensure(kind) ?? true;
+    // 悬浮窗权限决定 App 内要不要露抽屉入口（§10）：申请完立刻重算。
+    if (kind == PermissionKind.overlayWindow) {
+      await refreshOverlayAvailability();
+    }
     notifyListeners();
     return ok;
   }
@@ -1519,6 +1554,57 @@ class AppController extends ChangeNotifier {
   /// （§10 的降级路），不弹提示：权限引导那一区自己会显示状态。
   Future<bool> ensureOverlayHandle() async =>
       await overlayHandleControl?.call(true) ?? false;
+
+  /// 装配点注入：应用 → 面板的反向通道（安卓原生；桌面 / 测试 null = 永远 false）。
+  ///
+  /// application 层不认识 platform：这里只留一个函数位，实现在组装点接。
+  Future<bool> Function({
+    String? focusTaskId,
+    String? focusNoteDay,
+    String? page,
+  })? panelExpander;
+
+  /// 把面板展开并定位（`docs/sockets/delivery.md` 的反向通道）。
+  ///
+  /// 返回 false = **没有可用面板**（没权限 / 原生拉起失败），调用方走抽屉兜底；
+  /// 返回 true 只代表"请求已受理"，面板是否真的可见要看随后的 `openAndFocus`。
+  Future<bool> expandOverlay({
+    String? focusTaskId,
+    String? focusNoteDay,
+    String? page,
+  }) async {
+    final expand = panelExpander;
+    if (expand == null) {
+      markPanelUnavailable();
+      return false;
+    }
+    final ok = await expand(
+      focusTaskId: focusTaskId,
+      focusNoteDay: focusNoteDay,
+      page: page,
+    );
+    if (!ok) markPanelUnavailable();
+    return ok;
+  }
+
+  /// 把"面板不可用"记下来：App 内从此露出抽屉入口（§10）。
+  ///
+  /// 幂等；一次运行里不撤销——用户已经走到抽屉那条路上了，入口再消失只会更糟。
+  void markPanelUnavailable() {
+    if (_panelUnavailable) return;
+    _panelUnavailable = true;
+    notifyListeners();
+  }
+
+  /// 刷新悬浮窗权限缓存（启动 / 回前台 / 申请完调用）。
+  ///
+  /// 只影响 [canUsePanel]；不碰把手与面板本身——那是原生的执行侧。
+  Future<void> refreshOverlayAvailability() async {
+    final next = await permissions?.granted(PermissionKind.overlayWindow) ?? true;
+    if (next == _overlayGranted) return;
+    _overlayGranted = next;
+    notifyListeners();
+  }
 
   /// 装配点注入：把手位置上锁（安卓原生；桌面无此能力 = null）。
   Future<bool> Function(bool locked)? handleLockControl;
@@ -1810,7 +1896,10 @@ class AppController extends ChangeNotifier {
 
   /// 点通知正文 → 定位（§7.2 定位边界：今日高亮 / 池子高亮 / 已完成页高亮 /
   /// 已删除 toast）。
-  void locateTask(String taskId) {
+  ///
+  /// 返回 false = 这一件已经不在了（只发提示，没有可翻的页）；调用方别拿
+  /// [focusPage] 当目标——那是上一次定位留下的值。
+  bool locateTask(String taskId) {
     final task = taskById(taskId);
     if (task == null) {
       _pendingNotice = '已删除，可在回收找回';
@@ -1839,24 +1928,63 @@ class AppController extends ChangeNotifier {
       _pendingNotice = '已定位到「${task.title}」';
     }
     notifyListeners();
+    return task != null;
   }
 
   /// 点编排条目的提醒 → 展开面板并落到编排页的今天。
   ///
   /// 不走 [locateTask]：条目没有任务 id，按任务去查只会得到"已删除"。
   void openPlanFromNotification() {
+    _focusPage = PanelPage.today.index;
     _openRequestLocates = false;
     _panelOpenRequest++;
     openPlan();
     notifyListeners();
   }
 
-  /// 每日收尾通知被点：展开面板落今日清单（决定卡 2026-11-26）。
+  /// 每日收尾 / 日签通知被点：展开面板落今日清单（决定卡 2026-11-26）。
   /// 没有具体任务可定位，所以只给目标页，不写 focusedTaskId。
-  void openTodayFromNotification() {
-    _focusPage = PanelPage.today.index;
+  void openTodayFromNotification() => requestPanelPage(PanelPage.today);
+
+  /// 面板里翻到指定页（通知 / 反向通道的 `page` 参数）。没有具体条目可高亮。
+  void requestPanelPage(PanelPage page) {
+    _focusPage = page.index;
     _openRequestLocates = true;
     _panelOpenRequest++;
+    notifyListeners();
+  }
+
+  /// 面板里的日签定位：翻今日页，并让日期行下面那一行高亮一次。
+  ///
+  /// 不是今天（或日期认不出）只落今日页、不设高亮；`noteRowVisible == false`
+  /// 时 TodayPanel 也拿不到那一行，它会自己把 focus 清掉。
+  void locateNoteDay(DateTime day) {
+    _focusPage = PanelPage.today.index;
+    _openRequestLocates = true;
+    if (isSameDay(day, DateTime.now())) {
+      _focusedNoteDay = _dayMark(day);
+    }
+    _panelOpenRequest++;
+    notifyListeners();
+  }
+
+  /// 高亮用完了：TodayPanel 在动画结束后调它。
+  void clearNoteFocus() {
+    if (_focusedNoteDay == null) return;
+    _focusedNoteDay = null;
+    notifyListeners();
+  }
+
+  /// 只重读记录册（面板展开 / 收到定位时用）。
+  ///
+  /// 两个引擎各持一份 `记录.md`：面板里刚写的那句话，主引擎要立刻看见。
+  /// 读失败保留内存态（与 [refresh] 同一条降级）。
+  Future<void> reloadLogBook() async {
+    try {
+      await logBookService?.load();
+    } catch (_) {
+      // 保留上次内存态
+    }
     notifyListeners();
   }
 

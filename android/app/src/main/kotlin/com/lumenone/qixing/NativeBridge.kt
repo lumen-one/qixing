@@ -148,7 +148,10 @@ class NativeBridge(
         }
         if (pendingOpenPanel) {
             pendingOpenPanel = false
-            NativeEventQueue.enqueueOnly(activity, mapOf("type" to "overlayHandleOpened"))
+            NativeEventQueue.enqueueOnly(
+                activity,
+                mapOf("type" to "overlayHandleOpened", "legacy" to true),
+            )
         }
         if (pendingOpenSettings) {
             pendingOpenSettings = false
@@ -171,6 +174,7 @@ class NativeBridge(
                 "hasOverlayPermission" -> result.success(hasOverlayPermission())
                 "requestOverlayPermission" -> result.success(requestOverlayPermission())
                 "setOverlayHandle" -> result.success(setOverlayHandle(call))
+                "expandOverlay" -> result.success(expandOverlay(call))
                 "setHandleLocked" -> result.success(setHandleLocked(call))
                 "setHandleHotWidth" -> result.success(setHandleHotWidth(call))
                 "isIgnoringBatteryOptimizations" -> result.success(isIgnoringBatteryOptimizations())
@@ -419,6 +423,42 @@ class NativeBridge(
     }
 
     /**
+     * 应用 → 面板的反向通道（`docs/sockets/delivery.md`）：先查悬浮窗权限，
+     * 没权限直接回 false；有权限把请求交给 [OverlayHandleService]（intent 拉起或
+     * 复用已有实例，**不新开进程**），由它 `expandPanel()`。
+     *
+     * 返回值只代表"请求已受理"（权限 + 启动没抛异常），**不代表面板已可见**——
+     * 引擎/视图起不来时服务会退到 `fallbackOpenApp`（`overlayHandleOpened` 事件）。
+     */
+    private fun expandOverlay(call: MethodCall): Boolean {
+        if (!hasOverlayPermission()) return false
+        val intent = Intent(activity, OverlayHandleService::class.java).apply {
+            setAction(OverlayHandleService.ACTION_EXPAND_PANEL)
+            call.argument<String>("focusTaskId")
+                ?.takeIf { it.isNotEmpty() }
+                ?.let { putExtra(MainActivity.EXTRA_FOCUS_TASK_ID, it) }
+            call.argument<String>("focusNoteDay")
+                ?.takeIf { it.isNotEmpty() }
+                ?.let { putExtra(OverlayHandleService.EXTRA_FOCUS_NOTE_DAY, it) }
+            call.argument<String>("page")
+                ?.takeIf { it.isNotEmpty() }
+                ?.let { putExtra(OverlayHandleService.EXTRA_FOCUS_PAGE, it) }
+        }
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                activity.startForegroundService(intent)
+            } else {
+                activity.startService(intent)
+            }
+            true
+        } catch (t: Throwable) {
+            // Android 12+ 后台启动前台服务受限：明确回报失败，调用方走抽屉兜底。
+            Log.w(TAG, "expandOverlay failed: ${t.message}", t)
+            false
+        }
+    }
+
+    /**
      * 把手位置上锁（settings.json 的 `handle_locked` 的执行侧）。
      *
      * 只锁"竖向拖动改变 y"，长按换边与横拖拉开都照旧。服务没在跑也没关系——
@@ -503,7 +543,12 @@ class NativeBridge(
         if (intent == null) return
         if (intent.getBooleanExtra(MainActivity.EXTRA_OPEN_PANEL, false)) {
             if (dartReady) {
-                NativeEventQueue.publish(activity, mapOf("type" to "overlayHandleOpened"))
+                // legacy：升级前创建的旧 PendingIntent 还会走这条路。它只表示
+                // "打开应用内的面板"，不说明悬浮面板坏了——别据此把面板判成不可用。
+                NativeEventQueue.publish(
+                    activity,
+                    mapOf("type" to "overlayHandleOpened", "legacy" to true),
+                )
             } else {
                 pendingOpenPanel = true
             }

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -15,6 +16,7 @@ import 'application/routine_service.dart';
 import 'application/shell_capabilities.dart';
 import 'application/speednote_service.dart';
 import 'application/task_service.dart';
+import 'application/today_view.dart';
 import 'domain/plan.dart';
 import 'domain/time_context.dart';
 import 'platform/android_adapters.dart';
@@ -185,9 +187,12 @@ Future<void> main() async {
   // 局域网同步（§4.4）：本机名进 UDP 广播与冲突存档文件名。
   controller.attachSync(sync, Platform.localHostname);
   // 系统级贴屏把手（安卓原生；桌面无此能力）。**恒开**，没有开关：
-  // 启动时与"授予悬浮窗权限"之后由控制器各拉一次（`ensureOverlayHandle`）。
+  // 启动时拉一次；之后授予权限 / 回前台由原生侧自己恢复，App 只刷新"面板可用"的判据。
   controller.overlayHandleControl =
       bridge == null ? null : (enabled) => bridge.setOverlayHandle(enabled);
+  // 应用 → 面板的反向通道（delivery.md）：通知与 App 内的任务行都靠它把面板
+  // 拉出来并定位；桌面没有悬浮面板，保持 null（expandOverlay 恒 false）。
+  controller.panelExpander = bridge?.expandOverlay;
   // 厂商后台保活设置页（国产 ROM 的自启动 / 后台运行没有标准权限可申请）。
   controller.backgroundSettingsOpener =
       bridge == null ? null : () => bridge.openBackgroundSettings();
@@ -223,6 +228,39 @@ Future<void> main() async {
 
   // 原生事件回流：通知按钮（含应用被杀后补做）、点通知定位、把手拖出、
   // 悬浮面板的"进应用"请求。
+  //
+  // 点通知一律先走反向通道（delivery.md）：面板就地展开并定位；只有
+  // `expandOverlay` 回 false（没权限 / 服务起不来）才回落到抽屉。
+  Future<void> openFromNotification(String tapped) async {
+    if (isPlanReminderId(tapped)) {
+      // 编排条目没有任务 id，按任务定位只会得到"已删除"。
+      if (await controller.expandOverlay(page: 'plan')) return;
+      controller.openPlanFromNotification();
+      return;
+    }
+    if (isDailyDigestId(tapped)) {
+      // 收尾提醒没有任务：落到今日清单，不定位具体某一件。
+      if (await controller.expandOverlay(page: 'today')) return;
+      controller.openTodayFromNotification();
+      return;
+    }
+    if (isNoteStationId(tapped)) {
+      final day = dailyNoteDayOf(tapped);
+      final mark = day == null ? null : dayMark(day);
+      // 认不出日期就只落今日页；认得出就带上那一天，让面板高亮那一行。
+      if (await controller.expandOverlay(
+        focusNoteDay: mark,
+        page: mark == null ? 'today' : null,
+      )) {
+        return;
+      }
+      controller.openTodayFromNotification();
+      return;
+    }
+    if (await controller.expandOverlay(focusTaskId: tapped)) return;
+    controller.locateTask(tapped);
+  }
+
   bridge?.events.listen((event) {
     switch (event['type']) {
       case 'action':
@@ -231,22 +269,37 @@ Future<void> main() async {
           event['taskId'] as String? ?? '',
         );
       case 'notificationTap':
-        final tapped = event['taskId'] as String? ?? '';
-        if (isPlanReminderId(tapped)) {
-          // 编排条目没有任务 id，按任务定位只会得到"已删除"。
-          controller.openPlanFromNotification();
-        } else if (isDailyDigestId(tapped)) {
-          // 收尾提醒也没有任务：落到今日清单，不定位具体某一件。
-          controller.openTodayFromNotification();
-        } else if (isNoteStationId(tapped)) {
-          // 日签也一样：落到今日清单，那一行就在日期行下面（聚焦留到二期）。
-          controller.openTodayFromNotification();
-        } else {
-          controller.locateTask(tapped);
-        }
+        unawaited(openFromNotification(event['taskId'] as String? ?? ''));
       case 'overlayHandleOpened':
-        // 悬浮面板已就地展开（系统级面板）；这里的旧路径只在原生降级时才用。
-        controller.requestOpenPanel();
+        {
+          // 原生降级：面板的引擎/窗口起不来，改走抽屉。事件带着这一轮的定位，
+          // 别把它丢成"只打开默认页"。
+          // `legacy` = 升级前的旧 PendingIntent（只表示"打开应用内面板"），
+          // 不代表面板坏了，不参与"不可用"的判定。
+          if (event['legacy'] != true) controller.markPanelUnavailable();
+          final taskId = event['taskId'] as String?;
+          final noteDay = event['noteDay'] as String?;
+          final page = event['page'] as String?;
+          if (taskId != null && taskId.isNotEmpty) {
+            controller.locateTask(taskId);
+          } else if (noteDay != null && noteDay.isNotEmpty) {
+            final day = DateTime.tryParse('${noteDay}T00:00:00');
+            if (day != null) {
+              controller.locateNoteDay(day);
+            } else {
+              controller.openTodayFromNotification();
+            }
+          } else if (page == 'plan') {
+            controller.openPlanFromNotification();
+          } else if (page == 'today') {
+            controller.openTodayFromNotification();
+          } else {
+            controller.requestOpenPanel();
+          }
+        }
+      case 'overlayHandleFailed':
+        // 把手视图挂不上：没有悬浮入口了，把抽屉露出来（ui-interaction §10）。
+        controller.markPanelUnavailable();
       case 'openSettings':
         controller.openSettingsPage();
       case 'focusRoutine':
@@ -278,9 +331,11 @@ Future<void> main() async {
   ).attach(service.events);
   AppColors.applyPreset(controller.themePreset);
   await bridge?.markReady(); // 取回应用被杀期间入队的事件
-  // 贴屏把手**恒开**（§6.0）：启动就把原生那套拉起来。设置页里没有开关，
-  // 拉不起来（没给悬浮窗权限 / 系统拒绝前台服务）也不吭声——App 内本来就有抽屉。
-  await controller.ensureOverlayHandle();
+  // 贴屏把手**恒开**（§6.0）：启动就把原生那套拉起来。设置页里没有开关；
+  // 拉不起来（没给悬浮窗权限 / 系统拒绝前台服务）= 没有悬浮入口，把抽屉露出来。
+  final handleReady = await controller.ensureOverlayHandle();
+  // 桌面没有悬浮壳（bridge == null），别把"没有这个能力"当成"面板坏了"。
+  if (bridge != null && !handleReady) controller.markPanelUnavailable();
 
   controller.startTicking(); // 前台兜底轮询（C2：只在到点后重锚 + 跨日生成）
   // Obsidian 手改实时回流（事件驱动重锚）；watch() 返回 null 时

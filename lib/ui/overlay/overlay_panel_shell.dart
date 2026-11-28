@@ -63,6 +63,20 @@ class _OverlayPanelShellState extends State<OverlayPanelShell>
   /// 原生摘窗口（`panelCooldown`）才回到"没挂"。
   bool _warm = false;
 
+  /// 应用发来、还没落地的"展开并定位"请求（反向通道）。
+  ///
+  /// 收起时先存着，`state{expanded}` 那一拍再落页：这样能跳过"默认页 + 先亮编排"，
+  /// 不会先闪一下别的页。真落地了就清空。
+  PanelFocusRequest? _pendingFocus;
+
+  /// 这一轮展开已经带过定位：状态晚到时不要再落默认页/编排。
+  ///
+  /// 原生是**先发定位、后发状态**，所以通常 `_pendingFocus` 会先拦住；这个标记兜的是
+  /// 消息乱序或 focus 已经落地、状态才到的那一拍。收起时清掉。
+  bool _skipDefaultLanding = false;
+
+  StreamSubscription<PanelFocusRequest>? _focusSub;
+
   /// 松手后的补满/滑回动画（剩余越多动得越久，都在 60–220ms 一档）。
   late final AnimationController _settleCtrl;
   bool _settleOpen = false;
@@ -90,6 +104,9 @@ class _OverlayPanelShellState extends State<OverlayPanelShell>
           _quickDrag = false;
           _quickOrigin = null;
           _dragProgress = null;
+          // 这一轮定位结束：下次展开不落回上一条通知的目标。
+          _pendingFocus = null;
+          _skipDefaultLanding = false;
         }
       });
       // 每次展开都落一遍默认页：跟手拖出那一路的起手页已由 [_syncLandingPage]
@@ -97,6 +114,8 @@ class _OverlayPanelShellState extends State<OverlayPanelShell>
       // 那一路上没有拖动起手——这里兜住。
       // 编排也在这一拍先立起来（§6.11）：等帧后再亮的话，面板的第一帧是今日
       // 清单，随后才被覆盖页盖住——那一下正是"滑出来先看见清单"。
+      // **带定位的展开例外**：通知/反向通道指定了目标，默认页与编排都要让位，
+      // 否则用户点的是"今日"，先闪出来的却是编排。
       if (s.expanded && !wasExpanded) {
         // 不经拖动直接展开（原生的 `expand`）：预热留下的 progress=0 不能留着，
         // 否则面板停在屏外。拖动那一路此刻正跑补满动画，跳过（它自己会收拾）。
@@ -104,12 +123,20 @@ class _OverlayPanelShellState extends State<OverlayPanelShell>
         if (_dragProgress != null && !_settleCtrl.isAnimating) {
           setState(() => _dragProgress = null);
         }
-        _c.landOnPlanForToday();
-        _landOnDefaultPage();
+        if (_pendingFocus != null) {
+          _applyFocus();
+        } else if (!_skipDefaultLanding) {
+          // 手动拉开也要重读一次记录册：文件监听在个别 ROM 上不可靠，而面板
+          // 一展开就该看见 App 里刚写的那句（A2 的跨引擎口径）。
+          unawaited(_c.reloadLogBook());
+          _c.landOnPlanForToday();
+          _landOnDefaultPage();
+        }
       }
       if (s.expanded) _maybeOnboard();
     });
     _dragSub = widget.bridge.drags.listen(_onDrag);
+    _focusSub = widget.bridge.focuses.listen(_onFocus);
     // 原生"继续拖到面板宽"那条上限要用面板宽（§6.8）：首帧与设置变化时上报。
     WidgetsBinding.instance.addPostFrameCallback((_) => _reportPanelWidth());
   }
@@ -117,6 +144,7 @@ class _OverlayPanelShellState extends State<OverlayPanelShell>
   @override
   void dispose() {
     _dragSub?.cancel();
+    _focusSub?.cancel();
     _stateSub?.cancel();
     _settleCtrl.dispose();
     _c.removeListener(_onChange);
@@ -189,8 +217,10 @@ class _OverlayPanelShellState extends State<OverlayPanelShell>
       if (_dragProgress == null) {
         _syncLandingPage();
         // 编排同样要先立起来（§6.11）：跟手拖出来的每一帧都该是编排，
-        // 不能先让人看见清单。
-        _c.landOnPlanForToday();
+        // 不能先让人看见清单。带定位的展开让位给目标页（反向通道）。
+        if (_pendingFocus == null && !_skipDefaultLanding) {
+          _c.landOnPlanForToday();
+        }
       }
       // 真拉开了：预热到此为止（原生那边同时会把 flag 放开）。
       _warm = false;
@@ -205,7 +235,9 @@ class _OverlayPanelShellState extends State<OverlayPanelShell>
       if (_dragProgress != null) return; // 已经在跟手/补满：这一拍不是预热
       _warm = true;
       _syncLandingPage();
-      _c.landOnPlanForToday();
+      if (_pendingFocus == null && !_skipDefaultLanding) {
+        _c.landOnPlanForToday();
+      }
       setState(() => _dragProgress = 0);
     } else if (e is PanelCooldown) {
       // 原生摘窗口：树卸掉，下次按下重新预热。补满/滑回的动画里不动它。
@@ -235,6 +267,98 @@ class _OverlayPanelShellState extends State<OverlayPanelShell>
     if (_quickOrigin == null) return;
     setState(() => _quickOrigin = null);
     await widget.bridge.collapse();
+  }
+
+  // ------------------------------------------------- 反向通道：展开并定位（A2）
+
+  /// 每次定位 +1：连点两条通知时只让最后一次落地，先到的那次在 await 后作废。
+  int _focusSeq = 0;
+
+  void _onFocus(PanelFocusRequest request) {
+    if (!mounted) return;
+    _pendingFocus = request;
+    // 这一轮展开带定位：状态晚到时别再落默认页/编排。
+    _skipDefaultLanding = true;
+    // 收起时先存着：等 state{expanded} 那一拍再落页（那边会跳过默认页/编排）。
+    if (_expanded || _dragProgress != null) _applyFocus();
+  }
+
+  /// 落一次定位：先重读记录册，再按任务 / 日签 / 页翻过去。
+  Future<void> _applyFocus() async {
+    final focus = _pendingFocus;
+    if (focus == null) return;
+    _pendingFocus = null;
+    final seq = ++_focusSeq;
+    // 两个引擎各持一份 `记录.md`：另一个引擎刚写的那句要先捞回来再落页。
+    await _c.reloadLogBook();
+    if (!mounted || seq != _focusSeq) return;
+    // 定位优先于默认页与"今日先亮编排"：覆盖页先收掉，否则目标被盖在下面。
+    if (_c.planOpen) _c.closePlan();
+    final taskId = focus.taskId;
+    final noteDay = focus.noteDay;
+    if (taskId != null && taskId.isNotEmpty) {
+      if (!_c.locateTask(taskId)) {
+        // 已删除：只弹现有提示，不翻页（focusPage 是上一次定位的残值）。
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _showNotice();
+        });
+        return;
+      }
+    } else if (noteDay != null && noteDay.isNotEmpty) {
+      final day = _parseDay(noteDay);
+      if (day == null) {
+        _c.requestPanelPage(PanelPage.today);
+      } else {
+        _c.locateNoteDay(day);
+      }
+    } else {
+      switch (focus.page) {
+        case 'today':
+          _c.requestPanelPage(PanelPage.today);
+        case 'notes':
+          _c.requestPanelPage(PanelPage.notes);
+        case 'pool':
+          _c.requestPanelPage(PanelPage.pool);
+        case 'completed':
+          _c.requestPanelPage(PanelPage.completed);
+        case 'plan':
+          _c.requestPanelPage(PanelPage.today);
+          _c.openPlan();
+        default:
+          _c.requestPanelPage(_c.defaultPanelPage);
+      }
+    }
+    final index = _c.focusPage;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || seq != _focusSeq) return;
+      if (_pageCtrl.hasClients && _pageCtrl.page?.round() != index) {
+        _pageCtrl.jumpToPage(index);
+      }
+      _showNotice();
+    });
+  }
+
+  /// `yyyy-MM-dd` → 当天零点；认不出（含 2 月 31 日这种归一过的）→ null。
+  static DateTime? _parseDay(String raw) {
+    final m = RegExp(r'^(\d{4})-(\d{2})-(\d{2})$').firstMatch(raw);
+    if (m == null) return null;
+    final year = int.tryParse(m.group(1)!);
+    final month = int.tryParse(m.group(2)!);
+    final day = int.tryParse(m.group(3)!);
+    if (year == null || month == null || day == null) return null;
+    final date = DateTime(year, month, day);
+    if (date.year != year || date.month != month || date.day != day) {
+      return null;
+    }
+    return date;
+  }
+
+  /// 定位产生的提示（已删除 / 已定位到…）：悬浮面板没有抽屉壳，得自己消费。
+  void _showNotice() {
+    final notice = _c.consumeNotice();
+    if (notice == null || !mounted) return;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(notice)));
   }
 
   /// 尺寸固定后面板内侧把手的**跟手收起**（§6.0）：与上面那条拉开共用同一条

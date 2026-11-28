@@ -37,6 +37,8 @@ void main() {
     tester.view.padding = const FakeViewPadding(top: statusBar * 3, bottom: navBar * 3);
     addTearDown(tester.view.resetPadding);
     await tester.runAsync(controller.bootstrap);
+    // 这一页测的是抽屉兜底：按"面板不可用"起（§10）。
+    controller.markPanelUnavailable();
     await tester
         .pumpWidget(MaterialApp(home: AndroidShell(controller: controller)));
     await tester.pumpAndSettle();

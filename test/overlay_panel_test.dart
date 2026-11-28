@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qixing/application/settings.dart';
 import 'package:qixing/application/task_service.dart';
+import 'package:qixing/domain/task.dart';
 import 'package:qixing/domain/time_context.dart';
 import 'package:qixing/overlay_main.dart';
 import 'package:qixing/repository/memory_task_repository.dart';
@@ -532,8 +533,7 @@ void main() {
     expect(calls.map((c) => c.method), isNot(contains('collapse')));
   });
 
-  testWidgets('窄面板（240dp 下限）：四个页名都不被省略号截断', (tester) async {
-    final controller = makeController();
+  testWidgets('窄面板（240dp 下限）：四个页名都不被省略号截断', (tester) async {    final controller = makeController();
     final pageCtrl = PageController();
     // 用 SizedBox 卡宽而不是外层 MediaQuery：WidgetsApp 会按视图尺寸重建
     // MediaQuery，外层 size 会被覆盖（实测面板仍是默认测试屏 800×600）。
@@ -575,6 +575,115 @@ void main() {
       expect(w, closeTo(tp.width, 0.5));
       tp.dispose();
     }
+  });
+
+  // ------------------------------------------------------- 反向通道（A2）
+
+  test('openAndFocus：解析三个字段，早于监听到达时补投一次', () async {
+    final bridge = OverlayBridge();
+    // 面板壳还没挂监听（overlayMain 还在装配）：原生先发了。
+    sendOverlayCall(const MethodCall('openAndFocus', {
+      'taskId': 't1',
+      'noteDay': '2026-11-28',
+      'page': 'today',
+    }));
+    await Future<void>.delayed(Duration.zero);
+
+    final req = await bridge.focuses.first;
+    expect(req.taskId, 't1');
+    expect(req.noteDay, '2026-11-28');
+    expect(req.page, 'today');
+  });
+
+  testWidgets('openAndFocus{page: notes}：面板已展开就翻到灵感页', (tester) async {
+    final controller = makeController();
+    await tester.pumpWidget(MaterialApp(
+      home: OverlayPanelShell(controller: controller, bridge: OverlayBridge()),
+    ));
+    await tester.pumpAndSettle();
+
+    sendOverlayCall(const MethodCall('state', {
+      'expanded': true,
+      'dockedRight': true,
+    }));
+    await tester.pumpAndSettle();
+    sendOverlayCall(
+        const MethodCall('openAndFocus', {'page': 'notes'}));
+    await tester.pumpAndSettle();
+
+    expect(find.text('灵感'), findsOneWidget);
+    expect(find.text('今日清单'), findsNothing);
+  });
+
+  testWidgets('openAndFocus 先到、state 后到：跳过默认页直接落目标页', (tester) async {
+    final controller = makeController(
+        settings: AppSettings.defaults.copyWith(defaultPage: 'pool'));
+    await tester.runAsync(controller.bootstrap);
+    await tester.pumpWidget(MaterialApp(
+      home: OverlayPanelShell(controller: controller, bridge: OverlayBridge()),
+    ));
+    await tester.pumpAndSettle();
+
+    // 面板先收起（真机顺序：服务刚被拉起，Dart 先拿到定位，再拿到展开状态）。
+    sendOverlayCall(const MethodCall('state', {
+      'expanded': false,
+      'dockedRight': true,
+    }));
+    await tester.pumpAndSettle();
+
+    sendOverlayCall(
+        const MethodCall('openAndFocus', {'page': 'notes'}));
+    await tester.pumpAndSettle();
+
+    sendOverlayCall(const MethodCall('state', {
+      'expanded': true,
+      'dockedRight': true,
+    }));
+    await tester.pumpAndSettle();
+
+    expect(find.text('灵感'), findsOneWidget);
+    expect(find.text('任务池'), findsNothing,
+        reason: '带定位的展开不能被设置里的默认页盖回去');
+  });
+
+  testWidgets('openAndFocus{taskId} 已删除：只弹提示，不翻页', (tester) async {
+    final controller = makeController();
+    await tester.pumpWidget(MaterialApp(
+      home: OverlayPanelShell(controller: controller, bridge: OverlayBridge()),
+    ));
+    await tester.pumpAndSettle();
+
+    sendOverlayCall(
+        const MethodCall('openAndFocus', {'taskId': 'gone'}));
+    await tester.pumpAndSettle();
+
+    expect(find.text('已删除，可在回收找回'), findsOneWidget);
+    expect(find.text('今日清单'), findsOneWidget, reason: '没有目标页可翻，停在原页');
+  });
+
+  testWidgets('openAndFocus{taskId}：翻到任务所在页并高亮', (tester) async {
+    final controller = makeController();
+    final task = await controller.service.createTask(
+      title: '交水电费',
+      deadline: DateTime.now().add(const Duration(hours: 1)),
+      type: TaskType.fixed,
+    );
+    await tester.pumpWidget(MaterialApp(
+      home: OverlayPanelShell(controller: controller, bridge: OverlayBridge()),
+    ));
+    await tester.pumpAndSettle();
+
+    sendOverlayCall(const MethodCall('state', {
+      'expanded': true,
+      'dockedRight': true,
+    }));
+    await tester.pumpAndSettle();
+    sendOverlayCall(
+        MethodCall('openAndFocus', {'taskId': task.id}));
+    await tester.pumpAndSettle();
+
+    expect(controller.focusedTaskId, task.id);
+    expect(find.text('交水电费'), findsOneWidget);
   });
 }
 

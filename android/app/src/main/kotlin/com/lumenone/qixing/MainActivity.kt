@@ -14,7 +14,7 @@ import io.flutter.embedding.engine.FlutterEngine
  *   focusRoutineId，转成 Dart 事件；
  * - 通过 [NativeBridge.activeInstance] 让闹钟与通知按钮接收器能找到活着的通道。
  * - onResume/onPause 通知 [OverlayHandleService] 本应用进退前台（前台时收起
- *   系统级面板并隐藏把手，交给应用内把手）。
+ *   系统级面板，但把手照常显示——面板可以盖在应用上拉开）。
  */
 class MainActivity : FlutterActivity() {
 
@@ -63,7 +63,8 @@ class MainActivity : FlutterActivity() {
 
     override fun onResume() {
         super.onResume()
-        // 应用在前台 = 有应用内把手：把系统级把手收起来，别盖在自己的界面上。
+        // 应用回到前台：收起面板（用户切回来就是不想看它），但把手不藏——
+        // 面板本身就可以盖在应用上，App 里没有第二套把手。
         OverlayHandleService.notifyHostForeground(this, true)
     }
 

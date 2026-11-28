@@ -20,8 +20,37 @@ class OverlayBridge {
 
   Stream<OverlayDragEvent> get drags => _drags.stream;
 
+  /// 应用发来的"展开并定位"请求（`docs/sockets/delivery.md` 的反向通道）。
+  ///
+  /// 面板壳要等 `overlayMain` 装配完才挂监听，原生可能在这之前就发了：没有监听者
+  /// 时先存最后一条，第一个监听者上来时补投一次（与 `state` 的 3s 补发同理）。
+  late final StreamController<PanelFocusRequest> _focuses =
+      StreamController<PanelFocusRequest>.broadcast(onListen: () {
+    final pending = _lastFocus;
+    if (pending == null) return;
+    _lastFocus = null;
+    _focuses.add(pending);
+  });
+
+  PanelFocusRequest? _lastFocus;
+
+  Stream<PanelFocusRequest> get focuses => _focuses.stream;
+
   OverlayBridge() {
     channel.setMethodCallHandler((call) async {
+      if (call.method == 'openAndFocus' && call.arguments is Map) {
+        final m = Map<String, Object?>.from(call.arguments as Map);
+        final request = PanelFocusRequest(
+          taskId: m['taskId'] as String?,
+          noteDay: m['noteDay'] as String?,
+          page: m['page'] as String?,
+        );
+        if (_focuses.hasListener) {
+          _focuses.add(request);
+        } else {
+          _lastFocus = request;
+        }
+      }
       if (call.method == 'state' && call.arguments is Map) {
         final m = Map<String, Object?>.from(call.arguments as Map);
         _states.add(OverlayWindowState(
@@ -172,4 +201,20 @@ void wireOverlaySettingsNavigation(
     await bridge.openApp(target: 'settings', routineId: routineId);
     await bridge.collapse();
   };
+}
+
+/// 一次"展开并定位"请求（原生 → 面板，反向通道）。
+///
+/// 三个字段都可空；全空 = 落设置里的 `default_page`。
+class PanelFocusRequest {
+  /// 任务 id：按现有 `locateTask` 的规则落页并高亮（已删 / 已完成沿用提示）。
+  final String? taskId;
+
+  /// 日签日期（`yyyy-MM-dd`）：落今日页并高亮那一行；不是今天只落页。
+  final String? noteDay;
+
+  /// 面板页：`today` / `notes` / `pool` / `completed` / `plan`。
+  final String? page;
+
+  const PanelFocusRequest({this.taskId, this.noteDay, this.page});
 }

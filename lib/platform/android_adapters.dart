@@ -147,6 +147,22 @@ class AndroidNativeBridge {
   Future<bool> setOverlayHandle(bool enabled) =>
       _invoke('setOverlayHandle', {'enabled': enabled});
 
+  /// 应用 → 面板的反向通道（`docs/sockets/delivery.md`）：展开面板并定位。
+  ///
+  /// 返回 false = 没权限 / 原生拉起失败（调用方走抽屉兜底）；**true 只代表请求
+  /// 已受理**，面板是否真的可见要看随后的 `openAndFocus`。三个参数都可空；
+  /// `page` 取 `today` / `notes` / `pool` / `completed` / `plan`。
+  Future<bool> expandOverlay({
+    String? focusTaskId,
+    String? focusNoteDay,
+    String? page,
+  }) =>
+      _invoke('expandOverlay', {
+        'focusTaskId': focusTaskId,
+        'focusNoteDay': focusNoteDay,
+        'page': page,
+      });
+
   /// 把手位置上锁（§6.0：锁上后竖向拖动不再改变 y；长按换边仍可用）。
   Future<bool> setHandleLocked(bool locked) =>
       _invoke('setHandleLocked', {'locked': locked});

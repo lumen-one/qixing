@@ -121,15 +121,16 @@ object Notifier {
     /** 悬浮手柄前台服务的常驻通知（低优先级、无声音、不可划走）。 */
     fun buildOverlayNotification(context: Context): Notification {
         ensureChannels(context, overlay = true)
-        val contentIntent = PendingIntent.getActivity(
-            context,
-            0x0F10,
-            Intent(context, MainActivity::class.java).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                putExtra(MainActivity.EXTRA_OPEN_PANEL, true)
-            },
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
+        // 点按 = 就地把面板拉出来（与 gtd/native 的 expandOverlay 同一条路），
+        // 不再跳进应用再开抽屉——抽屉只在面板不可用时才露出来。
+        val intent = Intent(context, OverlayHandleService::class.java)
+            .setAction(OverlayHandleService.ACTION_EXPAND_PANEL)
+        val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        val contentIntent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            PendingIntent.getForegroundService(context, 0x0F10, intent, flags)
+        } else {
+            PendingIntent.getService(context, 0x0F10, intent, flags)
+        }
         return NotificationCompat.Builder(context, CHANNEL_OVERLAY)
             .setSmallIcon(R.drawable.ic_notify_star)
             .setContentTitle("启行")

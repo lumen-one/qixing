@@ -41,6 +41,8 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(420, 860));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.runAsync(controller.bootstrap);
+    // 新建流程走的是抽屉里的「+」：按"面板不可用"起（§10）。
+    controller.markPanelUnavailable();
     await tester.pumpWidget(
       testApp(home: AndroidShell(controller: controller)),
     );
