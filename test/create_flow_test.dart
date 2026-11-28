@@ -306,6 +306,12 @@ void main() {
 
     expect(find.text('什么时候？'), findsOneWidget);
     expect(tester.takeException(), isNull, reason: '可用高度不够时压格子，不溢出');
+
+    // 最窄的面板里，叠上来的时刻滚轮也得放得下。
+    await tester.tap(dayCell(DateTime.now()));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('几点？'), findsOneWidget);
+    expect(tester.takeException(), isNull, reason: '三列滚轮在 240 宽里不溢出');
   });
 }
 
