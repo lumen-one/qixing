@@ -500,8 +500,7 @@ class _DayTimelineState extends State<_DayTimeline> {
             child: Text(
               clock24(_nowMinutes),
               textAlign: TextAlign.right,
-              style: TextStyle(
-                fontSize: 10.5,
+              style: theme.textTheme.bodySmall?.copyWith(
                 height: 1.2,
                 color: accent,
                 fontWeight: FontWeight.w700,
@@ -529,8 +528,7 @@ class _DayTimelineState extends State<_DayTimeline> {
             top: 4,
             child: Text(
               '现在',
-              style: TextStyle(
-                fontSize: 10,
+              style: theme.textTheme.bodySmall?.copyWith(
                 height: 1.2,
                 color: accent,
                 fontWeight: FontWeight.w700,

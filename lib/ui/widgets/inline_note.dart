@@ -94,8 +94,7 @@ class _InlineNoteState extends State<InlineNote> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final base = widget.style ??
-        theme.textTheme.bodyMedium?.copyWith(fontSize: 13);
+    final base = widget.style ?? theme.textTheme.bodyMedium;
     if (_editing) {
       return TextField(
         controller: _text,

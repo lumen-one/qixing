@@ -164,8 +164,7 @@ class TaskTile extends StatelessWidget {
                             task.title,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.titleMedium
-                                ?.copyWith(fontSize: 15),
+                            style: theme.textTheme.titleMedium,
                           ),
                         ),
                         ..._badges(theme, metric),
@@ -221,8 +220,7 @@ class TaskTile extends StatelessWidget {
         const SizedBox(width: 5),
         Text(
           label,
-          style: TextStyle(
-            fontSize: 12,
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(
             color: color,
             fontWeight: FontWeight.w600,
             // 等宽数字：各行时间才竖着对得齐（列表里最容易被读的一列）。
@@ -329,7 +327,8 @@ class _Badge extends StatelessWidget {
         color: color.withValues(alpha: 0.14),
         borderRadius: BorderRadius.circular(2),
       ),
-      child: Text(label, style: TextStyle(color: color, fontSize: 11.5)),
+      child: Text(label,
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(color: color)),
     );
   }
 }

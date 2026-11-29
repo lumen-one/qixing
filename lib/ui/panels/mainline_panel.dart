@@ -902,7 +902,6 @@ class _MainlineOverlayState extends State<MainlineOverlay> {
       child: Text(
         m.archiveLabel,
         style: theme.textTheme.labelSmall?.copyWith(
-          fontSize: 10.5,
           color: abandoned
               ? theme.colorScheme.onSurfaceVariant
               : AppColors.primary,

@@ -49,7 +49,6 @@ class AppDayDetail extends StatelessWidget {
               Text(
                 dayTitle(detail.day),
                 style: theme.textTheme.bodySmall?.copyWith(
-                  fontSize: 11,
                   color: muted,
                 ),
               ),
@@ -107,7 +106,6 @@ class AppDayDetail extends StatelessWidget {
         child: Text(
           text,
           style: theme.textTheme.labelMedium?.copyWith(
-            fontSize: 11,
             fontWeight: FontWeight.w600,
             color: theme.colorScheme.onSurfaceVariant,
           ),
@@ -119,7 +117,6 @@ class AppDayDetail extends StatelessWidget {
         child: Text(
           text,
           style: theme.textTheme.bodySmall?.copyWith(
-            fontSize: 12,
             color: theme.colorScheme.onSurfaceVariant,
           ),
         ),
@@ -145,7 +142,7 @@ class AppDayDetail extends StatelessWidget {
                 task.title,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodyMedium?.copyWith(fontSize: 13),
+                style: theme.textTheme.bodyMedium,
               ),
             ),
             if (time != null) ...[
@@ -153,7 +150,6 @@ class AppDayDetail extends StatelessWidget {
               Text(
                 fmtClock(context, time),
                 style: theme.textTheme.bodySmall?.copyWith(
-                  fontSize: 11,
                   color: muted,
                 ),
               ),
@@ -196,7 +192,6 @@ class AppDayDetail extends StatelessWidget {
                   Text(
                     segmentRange(segment),
                     style: theme.textTheme.bodySmall?.copyWith(
-                      fontSize: 11,
                       color: muted,
                     ),
                   ),
@@ -205,8 +200,7 @@ class AppDayDetail extends StatelessWidget {
                       padding: const EdgeInsets.only(top: 2),
                       child: Text(
                         segment.text,
-                        style: theme.textTheme.bodyMedium
-                            ?.copyWith(fontSize: 12),
+                        style: theme.textTheme.bodyMedium,
                       ),
                     ),
                 ],

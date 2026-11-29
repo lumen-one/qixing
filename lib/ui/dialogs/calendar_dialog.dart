@@ -269,8 +269,8 @@ class _DayList extends StatelessWidget {
                     title: Text(o.routine.title, maxLines: 1,
                         overflow: TextOverflow.ellipsis),
                     subtitle: Text(routineSubtitle(context, o.routine)),
-                    trailing:
-                        const Text('例行', style: TextStyle(fontSize: 11.5)),
+                    trailing: Text('例行',
+                        style: Theme.of(context).textTheme.bodySmall),
                     onTap: () async {
                       Navigator.of(context).pop();
                       controller.focusRoutineInSettings(o.routine.id);
@@ -427,8 +427,7 @@ class _TypeChip extends StatelessWidget {
             ),
             child: Text(
               label,
-              style: TextStyle(
-                fontSize: 11.5,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
                 fontWeight: FontWeight.w600,
                 color: color,
               ),
@@ -467,7 +466,6 @@ class _DoneRow extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: theme.textTheme.titleMedium?.copyWith(
-                  fontSize: 15,
                   fontWeight: FontWeight.w400,
                   color: theme.colorScheme.onSurfaceVariant,
                   decoration: TextDecoration.lineThrough,
@@ -477,8 +475,8 @@ class _DoneRow extends StatelessWidget {
             ),
             const SizedBox(width: 6),
             Text('已完成',
-                style: TextStyle(
-                    fontSize: 11.5, color: theme.colorScheme.onSurfaceVariant)),
+                style: theme.textTheme.bodySmall
+                    ?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
           ],
         ),
       ),

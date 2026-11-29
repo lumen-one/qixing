@@ -194,7 +194,6 @@ class _AppHomeState extends State<AppHome> {
                 Text(
                   '${monthLabel(item.month)} · ${item.noteDays} 天',
                   style: theme.textTheme.labelMedium?.copyWith(
-                    fontSize: 11,
                     fontWeight: FontWeight.w600,
                     color: muted,
                   ),
@@ -211,7 +210,6 @@ class _AppHomeState extends State<AppHome> {
                   maxLines: 3,
                   overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.bodySmall?.copyWith(
-                    fontSize: 12,
                     color: muted,
                   ),
                 ),
@@ -241,7 +239,6 @@ class _AppHomeState extends State<AppHome> {
           Text(
             '今天 · ${monthDayLabel(item.day)} ${weekdayLabel(item.day)}',
             style: theme.textTheme.bodySmall?.copyWith(
-              fontSize: 11,
               color: muted,
             ),
           ),
@@ -262,7 +259,6 @@ class _AppHomeState extends State<AppHome> {
                   Text(
                     '今天完成 ${item.completed} 件 · 还剩 ${item.remaining} 件',
                     style: theme.textTheme.bodySmall?.copyWith(
-                      fontSize: 11,
                       color: muted,
                     ),
                   ),
@@ -292,7 +288,6 @@ class _AppHomeState extends State<AppHome> {
             Text(
               '${monthDayLabel(item.day)} · ${weekdayLabel(item.day)}',
               style: theme.textTheme.bodySmall?.copyWith(
-                fontSize: 11,
                 color: muted,
               ),
             ),
@@ -301,7 +296,7 @@ class _AppHomeState extends State<AppHome> {
                 padding: const EdgeInsets.only(top: 2),
                 child: Text(
                   item.note,
-                  style: theme.textTheme.bodyMedium?.copyWith(fontSize: 13),
+                  style: theme.textTheme.bodyMedium,
                 ),
               ),
             Padding(
@@ -312,14 +307,13 @@ class _AppHomeState extends State<AppHome> {
                     Text(
                       '完成 ${item.completed} 件',
                       style: theme.textTheme.bodySmall?.copyWith(
-                        fontSize: 11,
                         color: muted,
                       ),
                     ),
                   const Spacer(),
                   Text(
                     '›',
-                    style: TextStyle(fontSize: 14, color: muted),
+                    style: theme.textTheme.bodyLarge?.copyWith(color: muted),
                   ),
                 ],
               ),
@@ -378,7 +372,6 @@ class _AppHomeState extends State<AppHome> {
                             Text(
                               segmentRange(item.segment),
                               style: theme.textTheme.bodySmall?.copyWith(
-                                fontSize: 11,
                                 color: muted,
                               ),
                             ),
@@ -386,7 +379,6 @@ class _AppHomeState extends State<AppHome> {
                             Text(
                               '${item.count} 条',
                               style: theme.textTheme.bodySmall?.copyWith(
-                                fontSize: 11,
                                 color: muted,
                               ),
                             ),
@@ -394,20 +386,16 @@ class _AppHomeState extends State<AppHome> {
                               const SizedBox(width: 8),
                               Text(
                                 '进行中',
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  color: AppColors.primary,
-                                ),
+                                style: theme.textTheme.bodySmall
+                                    ?.copyWith(color: AppColors.primary),
                               ),
                             ],
                             const Spacer(),
                             if (item.notes.isNotEmpty)
                               Text(
                                 expanded ? '收起' : '展开',
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  color: AppColors.primary,
-                                ),
+                                style: theme.textTheme.bodySmall
+                                    ?.copyWith(color: AppColors.primary),
                               ),
                           ],
                         ),
@@ -416,8 +404,7 @@ class _AppHomeState extends State<AppHome> {
                             padding: const EdgeInsets.only(top: 4),
                             child: Text(
                               item.segment.text,
-                              style: theme.textTheme.bodyMedium
-                                  ?.copyWith(fontSize: 12),
+                              style: theme.textTheme.bodyMedium,
                             ),
                           ),
                       ],
@@ -475,14 +462,12 @@ class _AppHomeState extends State<AppHome> {
                     Text(
                       '${note.day.month}-${note.day.day.toString().padLeft(2, '0')}',
                       style: theme.textTheme.bodySmall?.copyWith(
-                        fontSize: 11,
                         color: muted,
                       ),
                     ),
                     Text(
                       note.text,
-                      style:
-                          theme.textTheme.bodyMedium?.copyWith(fontSize: 13),
+                      style: theme.textTheme.bodyMedium,
                     ),
                   ],
                 ),

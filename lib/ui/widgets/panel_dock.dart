@@ -341,9 +341,8 @@ class _ActionPill extends StatelessWidget {
               const SizedBox(width: 4),
               Text(
                 label,
-                style: TextStyle(
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                   color: color,
-                  fontSize: 12.5,
                   fontWeight: FontWeight.w700,
                 ),
               ),

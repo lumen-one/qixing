@@ -17,25 +17,16 @@ class NotesBlockView extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final base = theme.textTheme.bodyMedium ?? const TextStyle(fontSize: 14);
-    final body = base.copyWith(height: 1.6);
+    final type = theme.textTheme;
+    final body = (type.bodyMedium ?? const TextStyle(fontSize: 13))
+        .copyWith(height: 1.6);
     final muted = scheme.onSurfaceVariant;
 
     switch (block.kind) {
       case NotesBlockKind.heading:
-        final scale = switch (block.level) {
-          1 => 1.45,
-          2 => 1.28,
-          3 => 1.14,
-          _ => 1.0,
-        };
-        final style = base.copyWith(
-          fontSize: (base.fontSize ?? 14) * scale,
-          fontWeight: block.level <= 3 ? FontWeight.w700 : FontWeight.w600,
-          height: 1.4,
-          color: block.level >= 4 ? muted : null,
-        );
-        return Text.rich(_rich(block.spans, style, scheme));
+        final style = notesHeadingStyle(type, block.level)
+            .copyWith(color: block.level >= 4 ? muted : null);
+        return Text.rich(_rich(block.spans, style, scheme, type));
 
       case NotesBlockKind.bullet:
       case NotesBlockKind.ordered:
@@ -48,7 +39,9 @@ class NotesBlockView extends StatelessWidget {
             children: [
               Text(marker, style: body.copyWith(color: muted)),
               const SizedBox(width: 7),
-              Expanded(child: Text.rich(_rich(block.spans, body, scheme))),
+              Expanded(
+                child: Text.rich(_rich(block.spans, body, scheme, type)),
+              ),
             ],
           ),
         );
@@ -62,8 +55,8 @@ class NotesBlockView extends StatelessWidget {
               left: BorderSide(color: scheme.outlineVariant, width: 3),
             ),
           ),
-          child:
-              Text.rich(_rich(block.spans, body.copyWith(color: muted), scheme)),
+          child: Text.rich(
+              _rich(block.spans, body.copyWith(color: muted), scheme, type)),
         );
 
       case NotesBlockKind.code:
@@ -78,10 +71,9 @@ class NotesBlockView extends StatelessWidget {
             scrollDirection: Axis.horizontal,
             child: Text(
               block.spans.map((s) => s.text).join(),
-              style: base.copyWith(
+              style: (type.bodySmall ?? body).copyWith(
                 fontFamily: 'monospace',
                 fontFamilyFallback: _monoFallback,
-                fontSize: (base.fontSize ?? 14) * 0.92,
                 height: 1.5,
               ),
             ),
@@ -89,23 +81,33 @@ class NotesBlockView extends StatelessWidget {
         );
 
       case NotesBlockKind.paragraph:
-        return Text.rich(_rich(block.spans, body, scheme));
+        return Text.rich(_rich(block.spans, body, scheme, type));
     }
   }
 }
 
 const _monoFallback = ['Consolas', 'Courier New', 'DejaVu Sans Mono'];
 
-TextSpan _rich(List<NotesSpan> spans, TextStyle base, ColorScheme scheme) =>
+TextSpan _rich(
+  List<NotesSpan> spans,
+  TextStyle base,
+  ColorScheme scheme,
+  TextTheme type,
+) =>
     TextSpan(
       style: base,
       children: [
-        for (final sp in spans) TextSpan(text: sp.text, style: _spanStyle(sp, base, scheme)),
+        for (final sp in spans)
+          TextSpan(text: sp.text, style: _spanStyle(sp, base, scheme, type)),
       ],
     );
 
 /// 单段的附加样式。返回 null = 沿用块的底色（普通文字）。
-TextStyle? _spanStyle(NotesSpan span, TextStyle base, ColorScheme scheme) {
+///
+/// 行内代码跟着 caption 档走，不按比例缩正文——缩出来是 11.96，又成了半档。
+TextStyle? _spanStyle(
+    NotesSpan span, TextStyle base, ColorScheme scheme, TextTheme type) {
+  final codeSize = type.bodySmall?.fontSize ?? 12;
   switch (span.style) {
     case NotesSpanStyle.plain:
       return null;
@@ -125,7 +127,7 @@ TextStyle? _spanStyle(NotesSpan span, TextStyle base, ColorScheme scheme) {
       return TextStyle(
         fontFamily: 'monospace',
         fontFamilyFallback: _monoFallback,
-        fontSize: (base.fontSize ?? 14) * 0.92,
+        fontSize: codeSize,
         backgroundColor: scheme.onSurface.withValues(alpha: 0.06),
       );
     case NotesSpanStyle.link:
@@ -135,4 +137,19 @@ TextStyle? _spanStyle(NotesSpan span, TextStyle base, ColorScheme scheme) {
         decorationColor: AppColors.primary.withValues(alpha: 0.45),
       );
   }
+}
+
+/// 小块标题的档位：h1–h3 取 title / subhead / body1，h4 往下与正文同档。
+///
+/// 展示态（[NotesBlockView]）与速记编辑态（`_HeadingTextController`）都读这一处：
+/// 各写一套倍率的话，存盘前后同一行字会跳一号——倍率乘出来是 18.85 / 16.64，
+/// 和六档里的 20 / 16 对不上。
+TextStyle notesHeadingStyle(TextTheme type, int level) {
+  final body = type.bodyMedium ?? const TextStyle(fontSize: 13);
+  return switch (level) {
+    1 => (type.titleLarge ?? body).copyWith(fontWeight: FontWeight.w700),
+    2 => (type.titleMedium ?? body).copyWith(fontWeight: FontWeight.w700),
+    3 => (type.titleSmall ?? body).copyWith(fontWeight: FontWeight.w700),
+    _ => body.copyWith(fontWeight: FontWeight.w600),
+  };
 }

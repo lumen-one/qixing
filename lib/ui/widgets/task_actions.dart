@@ -328,7 +328,10 @@ class _MenuTag extends StatelessWidget {
           borderRadius: BorderRadius.circular(2),
         ),
         child: Text(label,
-            style: TextStyle(color: AppColors.primary, fontSize: 11.5)),
+            style: Theme.of(context)
+                .textTheme
+                .bodySmall
+                ?.copyWith(color: AppColors.primary)),
       );
 }
 

@@ -830,8 +830,7 @@ class _SpeedNoteOverlayState extends State<SpeedNoteOverlay> {
           minLines: null,
           textAlignVertical: TextAlignVertical.top,
           keyboardType: TextInputType.multiline,
-          style: (theme.textTheme.bodyMedium ?? const TextStyle(fontSize: 14))
-              .copyWith(height: 1.6),
+          style: theme.textTheme.bodyMedium?.copyWith(height: 1.6),
           decoration: const InputDecoration(
             border: InputBorder.none,
             isDense: true,
@@ -910,6 +909,7 @@ class _HeadingTextController extends TextEditingController {
     required bool withComposing,
   }) {
     final base = style ?? const TextStyle();
+    final type = Theme.of(context).textTheme;
     final text = this.text;
     if (text.isEmpty) return TextSpan(style: base, text: '');
 
@@ -924,7 +924,7 @@ class _HeadingTextController extends TextEditingController {
     for (final line in text.split('\n')) {
       final end = start + line.length;
       final level = _levelOf(line);
-      final lineStyle = _styleFor(base, level);
+      final lineStyle = _styleFor(type, base, level);
       _emit(spans, text, start, end, lineStyle, composing);
       if (end < text.length) {
         spans.add(TextSpan(text: '\n', style: lineStyle));
@@ -941,19 +941,15 @@ class _HeadingTextController extends TextEditingController {
     return m == null ? 0 : m.group(1)!.length;
   }
 
-  static TextStyle _styleFor(TextStyle base, int level) {
+  /// 档位读展示态的同一处（[notesHeadingStyle]）：编辑里看到的字号与收起后
+  /// 读到的是同一号，存盘前后不会跳。
+  static TextStyle _styleFor(TextTheme type, TextStyle base, int level) {
     if (level == 0) return base;
-    final size = base.fontSize ?? 14;
-    final scale = switch (level) {
-      1 => 1.45,
-      2 => 1.28,
-      3 => 1.14,
-      _ => 1.0,
-    };
+    final head = notesHeadingStyle(type, level);
     return base.copyWith(
-      fontSize: size * scale,
-      fontWeight: level <= 3 ? FontWeight.w700 : FontWeight.w600,
-      height: 1.4,
+      fontSize: head.fontSize,
+      fontWeight: head.fontWeight,
+      height: head.height,
     );
   }
 

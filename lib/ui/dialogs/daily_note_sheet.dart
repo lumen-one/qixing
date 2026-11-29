@@ -86,7 +86,6 @@ class _DailyNoteSheetState extends State<_DailyNoteSheet> {
                 Text(
                   widget.initial.trim().isEmpty ? '没写' : widget.initial,
                   style: theme.textTheme.bodyMedium?.copyWith(
-                    fontSize: 13,
                     color: widget.initial.trim().isEmpty
                         ? theme.colorScheme.onSurfaceVariant
                         : theme.colorScheme.onSurface,
@@ -98,7 +97,7 @@ class _DailyNoteSheetState extends State<_DailyNoteSheet> {
                   autofocus: true,
                   maxLines: 1,
                   textInputAction: TextInputAction.done,
-                  style: const TextStyle(fontSize: 13),
+                  style: theme.textTheme.bodyMedium,
                   decoration: const InputDecoration(
                     hintText: '今天一句话…',
                     isDense: true,

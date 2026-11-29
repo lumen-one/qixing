@@ -154,7 +154,6 @@ class _TimePickerSheetState extends State<_TimePickerSheet> {
                               ':',
                               textAlign: TextAlign.center,
                               style: theme.textTheme.titleMedium?.copyWith(
-                                fontSize: 19,
                                 color: theme.colorScheme.onSurfaceVariant,
                               ),
                             ),
@@ -225,7 +224,6 @@ class _TimePickerSheetState extends State<_TimePickerSheet> {
           child: Text(
             label(i),
             style: theme.textTheme.titleMedium?.copyWith(
-              fontSize: 19,
               fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),

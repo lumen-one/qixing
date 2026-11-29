@@ -239,7 +239,7 @@ class _RecordPanelState extends State<RecordPanel> {
               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               visualDensity: VisualDensity.compact,
             ),
-            child: const Text('取消', style: TextStyle(fontSize: 12)),
+            child: Text('取消', style: theme.textTheme.bodySmall),
           ),
         ],
       ),
@@ -466,7 +466,6 @@ class _RecordPanelState extends State<RecordPanel> {
             child: Text(
               '${day.day}',
               style: theme.textTheme.bodySmall?.copyWith(
-                fontSize: 11.5,
                 fontWeight: isToday || selected ? FontWeight.w700 : null,
                 color: selected ? theme.colorScheme.onPrimary : null,
               ),

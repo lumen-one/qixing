@@ -570,7 +570,6 @@ class _DailyNoteRowState extends State<_DailyNoteRow>
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: widget.theme.textTheme.bodyMedium?.copyWith(
-                fontSize: 13,
                 color: empty
                     ? widget.theme.colorScheme.onSurfaceVariant
                     : widget.theme.colorScheme.onSurface,

@@ -264,7 +264,8 @@ class _PoolPanelState extends State<PoolPanel> {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
-          trailing: const Text('例行', style: TextStyle(fontSize: 11.5)),
+          trailing: Text('例行',
+              style: Theme.of(context).textTheme.bodySmall),
           onTap: () => widget.controller.focusRoutineInSettings(row.routine.id),
         ),
       );

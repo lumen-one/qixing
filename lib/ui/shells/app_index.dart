@@ -72,7 +72,6 @@ class _AppIndexState extends State<AppIndex> {
                   Text(
                     '${monthLabel(_month)} · ${data.noteDays} 天',
                     style: theme.textTheme.labelMedium?.copyWith(
-                      fontSize: 11,
                       fontWeight: FontWeight.w600,
                       color: muted,
                     ),
@@ -122,7 +121,6 @@ class _AppIndexState extends State<AppIndex> {
               child: Text(
                 label,
                 style: theme.textTheme.bodySmall?.copyWith(
-                  fontSize: 11,
                   color: muted,
                 ),
               ),
