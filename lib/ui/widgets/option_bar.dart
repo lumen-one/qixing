@@ -15,6 +15,10 @@ import '../theme.dart';
 /// 为什么统一成按钮而不是三套控件：原先这一页并存 `Row + Expanded`（宁可压扁
 /// 不折行）、`Wrap + ChoiceChip`（随便折）、`SegmentedButton`（超宽直接溢出），
 /// 同一类选择三种长相、三种宽度策略。现在都走这里。
+///
+/// 长相是 **MD1 的 full-width tabs**（ui-interaction.md §8）：不描边、不填底，
+/// 选中靠标签转主色加粗 + 底沿一条 2dp 指示条。等分格子里指示条铺满整格——MD1
+/// 的 full-width 变体就是这么画的，只跟标签那一段反而会在折行时错位。
 class OptionBar<T> extends StatelessWidget {
   /// 选项：值 + 标签。标签是**可见的那几个字**，长文案放副标题。
   final List<(T, String)> options;
@@ -110,59 +114,64 @@ class OptionBar<T> extends StatelessWidget {
       button: true,
       selected: on,
       child: Material(
-        color: on ? AppColors.primary : Colors.transparent,
-        clipBehavior: Clip.antiAlias,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(2),
-          side: BorderSide(
-            color: on
-                ? AppColors.primary
-                : theme.colorScheme.outlineVariant.withValues(alpha: 0.9),
-          ),
-        ),
+        // 透明 Material 只为把水波纹关在格子里：格子没有底，波纹会漫到整张卡上。
+        type: MaterialType.transparency,
         child: InkWell(
           onTap: () => onChanged(value),
           child: SizedBox(
             height: _cellHeight,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: _hPad),
-              child: Center(
-                // 兜底：真到了比最小格还窄的地步（桌面 240dp 左栏的四等分），
-                // 宁可字小一点，也不要省略号或溢出。
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      // 色点只在**未选中**时画：选中态的底就是这颗色（或它的主色），
-                      // 再点一个同色的小圆只会被读成一颗白圈。标签本身写着颜色名，
-                      // 选中时靠实心块认就够了。
-                      if (dot != null && !on) ...[
-                        Container(
-                          width: 10,
-                          height: 10,
-                          decoration: BoxDecoration(
-                            color: dot,
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                      ],
-                      Text(
-                        label,
-                        maxLines: 1,
-                        softWrap: false,
-                        style: style.copyWith(
-                          color: on
-                              ? theme.colorScheme.onPrimary
-                              : theme.colorScheme.onSurface,
-                          fontWeight: on ? FontWeight.w600 : FontWeight.w500,
+            child: Column(
+              children: [
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: _hPad),
+                    child: Center(
+                      // 兜底：真到了比最小格还窄的地步（桌面 240dp 左栏的四等分），
+                      // 宁可字小一点，也不要省略号或溢出。
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            // 色点两态都画：没有实心底了，它只报"这套配色长什么样"，
+                            // 选中与否交给文字颜色和指示条。
+                            if (dot != null) ...[
+                              Container(
+                                width: 10,
+                                height: 10,
+                                decoration: BoxDecoration(
+                                  color: dot,
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                            ],
+                            Text(
+                              label,
+                              maxLines: 1,
+                              softWrap: false,
+                              style: style.copyWith(
+                                color: on
+                                    ? AppColors.primary
+                                    : theme.colorScheme.onSurfaceVariant,
+                                fontWeight: on
+                                    ? FontWeight.w700
+                                    : FontWeight.w500,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                    ],
+                    ),
                   ),
                 ),
-              ),
+                // 指示条贴着格子底沿，两态都占位——高度不变，折行时基线齐。
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  height: 2,
+                  color: on ? AppColors.primary : Colors.transparent,
+                ),
+              ],
             ),
           ),
         ),
