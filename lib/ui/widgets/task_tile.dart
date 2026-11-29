@@ -150,7 +150,7 @@ class TaskTile extends StatelessWidget {
                 _Dot(color: AppColors.overdueFor(theme.brightness)),
                 const SizedBox(width: 8),
               ] else if (dimmed) ...[
-                const _Dot(color: Colors.blueGrey),
+                _Dot(color: theme.colorScheme.onSurfaceVariant),
                 const SizedBox(width: 8),
               ],
               Expanded(
@@ -246,7 +246,11 @@ class TaskTile extends StatelessWidget {
         _Badge(label: '裕度告急', color: AppColors.overdueFor(theme.brightness)),
       ];
     }
-    if (snoozed) return [const _Badge(label: '已推迟', color: Colors.blueGrey)];
+    if (snoozed) {
+      return [
+        _Badge(label: '已推迟', color: theme.colorScheme.onSurfaceVariant),
+      ];
+    }
     // 工时与『插队』不进列表行（决议见 2026-10-28 卡片）：插队由位置表达，
     // 工时在编辑表单里看（无排序档不看工时，编辑里也没有那一行）。
     return const [];

@@ -193,7 +193,8 @@ class TodayPanel extends StatelessWidget {
         ],
         // ⑤ 被挑散件：弱化呈现、无编号（决议 25）
         if (view.picked != null) ...[
-          const _GroupHeader('被挑散件', color: Colors.blueGrey),
+          _GroupHeader('被挑散件',
+              color: Theme.of(context).colorScheme.onSurfaceVariant),
           TaskTile(
             controller: controller,
             task: view.picked!,
@@ -209,7 +210,8 @@ class TodayPanel extends StatelessWidget {
         // ⑥ 散件段（v1.27，仅无排序档）：池子里的三无散件整段铺在本页最底，
         // 不编号、弱化；拖动只改整理序（`pool_order`），与 ③ 的手动序是两套序号。
         if (view.loose.isNotEmpty) ...[
-          const _GroupHeader('散件', color: Colors.blueGrey),
+          _GroupHeader('散件',
+              color: Theme.of(context).colorScheme.onSurfaceVariant),
           ReorderableListView(
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),

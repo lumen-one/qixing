@@ -113,7 +113,9 @@ class _SettingsRoutinesSectionState extends State<SettingsRoutinesSection> {
           : null,
       child: ListTile(
         leading: Icon(Icons.repeat,
-            color: r.enabled ? AppColors.primary : Colors.blueGrey),
+            color: r.enabled
+                ? AppColors.primary
+                : Theme.of(context).disabledColor),
         title: Text(r.title,
             style: TextStyle(
                 color: r.enabled ? null : Theme.of(context).disabledColor)),
