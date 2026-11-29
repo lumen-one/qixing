@@ -11,10 +11,10 @@ import 'today_view.dart';
 /// - **段按结束日落位**；`end >= 今天` 且 `start <= 今天` 的段是"进行中"，落在
 ///   今天块之后，不占任何月份节；
 /// - **今天永远不进段**：段内日签列表与段卡数字都不含今天；
-/// - **段里的日签只归段管**：落在段内的日子不单独出行，也不计入月份节头的"N 天"；
+/// - **段里的日签只归段管**：段内那天的日签不进日行，也不计入月份节头的"N 天"；
 ///   节头只数段外日签（含今天）；
-/// - **日行只给有内容的天**：有段外日签，或当天有完成件；两者都没有、或那天在
-///   段内，就跳过；今天恒有今天块，不出日行；
+/// - **日行只给有内容的天**：有段外日签，或当天有完成件；两者都没有就跳过；今天恒有
+///   今天块，不出日行。段只接管日签、不接管完成件——段内那天的完成件照样出行；
 /// - 未来数据（未来日签、未来开始的段）不进食间流，也不进索引页；节头与段卡
 ///   的出现条件只看"已开始/已落位"的内容；
 /// - 月份节按年月倒序；节内条目按日期倒序；进行中的段排在今天块之后。
@@ -221,17 +221,20 @@ Timeline buildTimeline({
     return sections.putIfAbsent(month, () => _Section(month));
   }
 
-  // 日行：段外、今天以前、有日签或完成件。
+  // 日行：今天以前，有段外日签或完成件。**完成件不受段限制**——段卡只列日签，
+  // 把段内那天的完成件一起藏掉，那些活就没有第二处能看见。
   final dayRows = <DateTime>{
     for (final day in noteByDay.keys)
       if (day.isBefore(today) && !inSegment(day)) day,
     for (final day in completedByDay.keys)
-      if (day.isBefore(today) && !inSegment(day)) day,
+      if (day.isBefore(today)) day,
   };
   for (final day in dayRows) {
+    final covered = inSegment(day);
     sectionOf(day).entries.add(TimelineDay(
           day: day,
-          note: noteByDay[day]?.text ?? '',
+          // 段内那天的日签归段卡：日行只报完成数，别把同一句显示两遍。
+          note: covered ? '' : (noteByDay[day]?.text ?? ''),
           completed: completedByDay[day] ?? 0,
         ));
   }

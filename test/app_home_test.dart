@@ -136,6 +136,33 @@ void main() {
     expect(find.text('展开'), findsNothing);
   });
 
+  testWidgets('段内那天的完成件照样出行：不重复段里那句，点行去当天详情', (tester) async {
+    final controller = await make();
+    final end = dayBefore(1);
+    final start = dayBefore(3);
+    await controller.addLog(start: start, end: end, text: '三天在外面');
+    await controller.setDailyNote(end, '路上这句');
+    await controller.service.repo.save(Task(
+      id: 'done-in-seg',
+      title: '路上办完的一件',
+      created: start,
+      estimatedWork: 30,
+      remainingWork: 0,
+      status: TaskStatus.completed,
+      completedAt: DateTime(end.year, end.month, end.day, 12, 0),
+    ));
+    await controller.refresh();
+    DateTime? opened;
+    await pumpHome(tester, controller, onOpenDetail: (d) => opened = d);
+
+    expect(find.text('路上这句'), findsNothing, reason: '段卡默认收起');
+    final row = find.text('完成 1 件');
+    expect(row, findsOneWidget, reason: '段内那天的完成件仍出行');
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+    expect(opened, end);
+  });
+
   testWidgets('月节头：点它去索引页那个月', (tester) async {
     final controller = await make();
     final y = dayBefore(1);
@@ -314,6 +341,45 @@ void main() {
     expect(find.text('启行'), findsOneWidget);
     expect(find.text('段内那句'), findsOneWidget,
         reason: '段内那天没有日行，首页要先展开段卡再滚到那一行');
+  });
+
+  testWidgets('索引点段内某天（只有完成件）：滚到日行，不展开段卡', (tester) async {
+    final controller = await make();
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final end = today.subtract(const Duration(days: 1));
+    final start = today.subtract(const Duration(days: 3));
+    final day = today.subtract(const Duration(days: 2));
+    await controller.addLog(start: start, end: end, text: '段正文');
+    await controller.setDailyNote(end, '段内那句');
+    await controller.service.repo.save(Task(
+      id: 'done-in-seg-2',
+      title: '段里办完的',
+      created: start,
+      estimatedWork: 30,
+      remainingWork: 0,
+      status: TaskStatus.completed,
+      completedAt: DateTime(day.year, day.month, day.day, 12, 0),
+    ));
+    await controller.refresh();
+    controller.markPanelUnavailable();
+    await tester.binding.setSurfaceSize(const Size(400, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(testApp(home: AndroidShell(controller: controller)));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.textContaining('${end.month} 月 · ').first);
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(ValueKey('index-day-${day.year}-${day.month}-${day.day}')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('启行'), findsOneWidget);
+    expect(find.text('完成 1 件'), findsOneWidget);
+    expect(find.text('展开'), findsOneWidget,
+        reason: '那天只有完成件、没有日签，段卡不该被展开');
+    expect(find.text('段内那句'), findsNothing, reason: '段卡仍是收起的');
   });
 
   testWidgets('壳：详情里点任务 → 面板不可用就开抽屉定位', (tester) async {

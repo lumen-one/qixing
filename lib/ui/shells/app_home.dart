@@ -99,6 +99,16 @@ class _AppHomeState extends State<AppHome> {
       return;
     }
 
+    // 那天的日行（段外日签、段内完成件都会出行）优先于段卡。
+    final row = timeline.items
+        .whereType<TimelineDay>()
+        .where((r) => isSameDay(r.day, day))
+        .firstOrNull;
+    if (row != null) {
+      _scrollToKey(_itemKey(row));
+      return;
+    }
+
     final segment = timeline.segmentCovering(day);
     if (segment != null) {
       final segKey = _itemKey(segment);

@@ -249,4 +249,46 @@ void main() {
     expect(nov.noteDays, 1);
     expect(nov.segmentBands.containsKey(28), isTrue, reason: '色带照画，记录页一致');
   });
+
+  test('段内那天的完成件照常出行：行上不带日签、节头不数它', () {
+    final done = Task(
+      id: 't1',
+      title: '在路上办完',
+      status: TaskStatus.completed,
+      completedAt: DateTime(2026, 11, 21, 15, 0),
+    );
+    final t = build(
+      book(
+        segments: [segment(11, 20, 11, 22, '三天在外面')],
+        notes: [note(11, 21, '路上')],
+      ),
+      tasks: [done],
+    );
+    final row = t.items.whereType<TimelineDay>().single;
+    expect(row.day, DateTime(2026, 11, 21));
+    expect(row.completed, 1);
+    expect(row.note, '', reason: '段内那句归段卡，日行不重复显示');
+    expect(t.items.whereType<TimelineSegment>().single.notes, hasLength(1));
+    expect(t.items.whereType<TimelineMonthHeader>().single.noteDays, 0,
+        reason: '节头只数段外日签');
+  });
+
+  test('进行中的段覆盖最近几天：那几天完成的件仍出行', () {
+    final done = Task(
+      id: 't1',
+      title: '段里完成的',
+      status: TaskStatus.completed,
+      completedAt: DateTime(2026, 11, 26, 10, 0),
+    );
+    final t = build(
+      book(segments: [segment(11, 25, 12, 2, '还在继续')]),
+      tasks: [done],
+    );
+    final row = t.items.whereType<TimelineDay>().single;
+    expect(row.day, DateTime(2026, 11, 26));
+    final seg = t.items.whereType<TimelineSegment>().single;
+    expect(seg.ongoing, isTrue);
+    expect(t.items.indexOf(row), greaterThan(t.items.indexOf(seg)),
+        reason: '进行中的段插在今天块之后、月内条目之前');
+  });
 }
