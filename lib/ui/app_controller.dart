@@ -162,6 +162,9 @@ class AppController extends ChangeNotifier {
   /// App 内"打开设置屏"的请求计数器（面板『设置』/『编辑规则』）。
   int _settingsOpenRequest = 0;
 
+  /// 面板"翻到某页"的请求计数器（桌面左栏消费；悬浮壳自己读 [focusPage]）。
+  int _panelPageRequest = 0;
+
   /// 面板里要聚焦的日签日期（`yyyy-MM-dd`）；TodayPanel 高亮一次后清掉。
   String? _focusedNoteDay;
 
@@ -235,7 +238,14 @@ class AppController extends ChangeNotifier {
   int get focusPage => _focusPage;
 
   /// 面板里要聚焦的日签（`yyyy-MM-dd`）；null = 不聚焦。
-  String? get focusedNoteDay => _focusedNoteDay;
+  ///
+  /// **跨日自动过期**：那条通知是昨天的，今天这一行不该亮。读取时判一次，
+  /// 不必靠某个界面在 build 里回头清状态。
+  String? get focusedNoteDay {
+    final mark = _focusedNoteDay;
+    if (mark == null) return null;
+    return mark == dayMark(DateTime.now()) ? mark : null;
+  }
 
   /// 展开后默认停在哪一页（设置项 `default_page`；缺键 / 认不出的 id 回落今日清单）。
   PanelPage get defaultPanelPage => panelPageFromId(_settings.defaultPage);
@@ -249,6 +259,9 @@ class AppController extends ChangeNotifier {
 
   /// App 内打开设置屏的请求计数器（增量为"请求打开"）。
   int get settingsOpenRequest => _settingsOpenRequest;
+
+  /// 面板翻页请求计数器（增量为"请求翻到 [focusPage]"）。
+  int get panelPageRequest => _panelPageRequest;
 
   /// 主线覆盖页是否打开（§6.9）。
   ///
@@ -1887,6 +1900,7 @@ class AppController extends ChangeNotifier {
   /// 只有悬浮面板壳消费它（翻自己的 `PageController`）；App 壳里四页不存在。
   void requestPanelPage(PanelPage page) {
     _focusPage = page.index;
+    _panelPageRequest++;
     notifyListeners();
   }
 

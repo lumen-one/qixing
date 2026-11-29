@@ -5,7 +5,7 @@ import '../../domain/task.dart';
 import '../panels/settings_panel.dart';
 import '../widgets/reminder_listener.dart';
 import 'app_day.dart';
-import 'app_format.dart';
+import '../app_format.dart';
 import 'app_home.dart';
 import 'app_index.dart';
 
@@ -30,7 +30,8 @@ class AndroidShell extends StatefulWidget {
   State<AndroidShell> createState() => _AndroidShellState();
 }
 
-class _AndroidShellState extends State<AndroidShell> {
+class _AndroidShellState extends State<AndroidShell>
+    with WidgetsBindingObserver {
   _AppScreen _screen = _AppScreen.home;
   DateTime? _detailDay;
   DateTime? _indexMonth;
@@ -45,6 +46,7 @@ class _AndroidShellState extends State<AndroidShell> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _seenSettingsRequest = _c.settingsOpenRequest;
     // 面板的『设置』/『编辑规则』可能在 shell 建起来之前就发了（冷启动事件）：
     // 计数器已经 > 0 就直接落设置屏。
@@ -56,9 +58,17 @@ class _AndroidShellState extends State<AndroidShell> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _c.removeListener(_onChange);
     _homeScroll.dispose();
     super.dispose();
+  }
+
+  /// 回前台先把攒着的提示放出来：App 在后台时控制器照样会收到"面板起不来"
+  /// 这类事件，那时候弹 snackbar 没人看得见。
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _drainNotice();
   }
 
   /// 控制器把它当"事件总线"用：面板『设置』/『编辑规则』 → 落设置屏；
@@ -73,14 +83,25 @@ class _AndroidShellState extends State<AndroidShell> {
     _drainNotice();
   }
 
-  /// 提示是"读一次即清"的。放帧后弹：notify 可能发生在 build 途中。
+  /// 提示是"读一次即清"的。**后台不读**：留着，回前台再弹（否则用户在后台
+  /// 收到的提示会被静默吃掉）。放帧后弹：notify 可能发生在 build 途中。
   void _drainNotice() {
+    final state = WidgetsBinding.instance.lifecycleState;
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached) {
+      return;
+    }
     final notice = _c.consumeNotice();
     if (notice == null) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(notice)));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(notice),
+        // "面板打不开"要给出下一步：设置屏第一个区就是权限引导。
+        action: notice == panelUnavailableNotice
+            ? SnackBarAction(label: '去设置', onPressed: _openSettings)
+            : null,
+      ));
     });
   }
 
@@ -204,7 +225,7 @@ class _AndroidShellState extends State<AndroidShell> {
       case _AppScreen.indexPage:
         return AppIndex(
           controller: _c,
-          initialMonth: _indexMonth,
+          initialMonth: _indexMonth ?? DateTime.now(),
           onPickDay: _onPickDay,
         );
       case _AppScreen.settings:

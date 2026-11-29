@@ -553,9 +553,8 @@ class MarkdownTaskRepository implements TaskRepository { /* … */ }
 ```text
 lib/ui/
 ├── shells/       android_shell.dart / desktop_shell.dart /
-│                 app_home.dart / app_day.dart / app_index.dart /
-│                 app_format.dart（App 四屏的首页 / 当天详情 / 索引与日期文案；
-│                 设置屏复用 settings_panel.dart）
+│                 app_home.dart / app_day.dart / app_index.dart
+│                 （App 四屏的首页 / 当天详情 / 索引；设置屏复用 settings_panel.dart）
 │                 ← 返回键、状态栏、窗口标题栏……平台差异全在这
 ├── panels/       today_panel.dart / notes_panel.dart /
 │                 pool_panel.dart / completed_panel.dart（已完成页）/
@@ -576,6 +575,7 @@ lib/ui/
 │                 ← 系统级悬浮面板的 Dart 侧（§4.2），入口在 lib/overlay_main.dart
 ├── widgets/      任务行 / 提醒监听 / 长按菜单 / 行内日签（共享小组件）
 ├── app_controller.dart   ← 见 5.2
+├── app_format.dart       日期 / 段的读法（四屏与日签 sheet 共用）
 └── theme.dart    主题预设（默认橙）+ 明暗三选一（跟随系统/浅色/深黑，§8）
 ```
 

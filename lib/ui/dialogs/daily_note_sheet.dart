@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../app_format.dart';
+
 /// 日签的单行编辑 sheet（面板今日页那一行；App 首页/当天详情是原地编辑，不走它）。
 ///
 /// **关掉就保存**：只有一句话，没有取消按钮——想撤回就把字删空（空 = 没写）。
@@ -126,7 +128,5 @@ class _DailyNoteSheetState extends State<_DailyNoteSheet> {
   }
 }
 
-String _dayLabel(DateTime d) {
-  const weeks = ['一', '二', '三', '四', '五', '六', '日'];
-  return '${d.month} 月 ${d.day} 日 · 周${weeks[d.weekday - 1]}';
-}
+/// 与首页日行同一套读法（`ui/app_format.dart`）：不再自带一份星期表。
+String _dayLabel(DateTime d) => '${monthDayLabel(d)} · ${weekdayLabel(d)}';

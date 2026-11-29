@@ -7,7 +7,7 @@ import '../app_controller.dart';
 import '../theme.dart';
 import '../time_format.dart';
 import '../widgets/inline_note.dart';
-import 'app_format.dart';
+import '../app_format.dart';
 
 /// 当天详情（`docs/panels/app-home.md`『当天详情』）。
 ///

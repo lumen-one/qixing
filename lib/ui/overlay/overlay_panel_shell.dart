@@ -109,6 +109,9 @@ class _OverlayPanelShellState extends State<OverlayPanelShell>
           _skipDefaultLanding = false;
         }
       });
+      // 收起 = 这一轮定位看完了：高亮不留到下一次展开。点过一次通知之后，
+      // 那条任务不该一直是"刚定位到"的样子（日签那一行也是亮完就清）。
+      if (!s.expanded) widget.controller.clearFocus();
       // 每次展开都落一遍默认页：跟手拖出那一路的起手页已由 [_syncLandingPage]
       // 摆对，但原生也可能不经拖动直接广播展开（降级打开 / 通知拉起），
       // 那一路上没有拖动起手——这里兜住。

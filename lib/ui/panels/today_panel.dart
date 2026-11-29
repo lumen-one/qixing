@@ -255,12 +255,6 @@ class TodayPanel extends StatelessWidget {
     final today = DateTime.now();
     final todayMark = dayMark(today);
     final focused = controller.focusedNoteDay == todayMark;
-    // 跨日留下的旧 focus（昨天那条通知）没有靶：清掉，别让它一直挂着。
-    if (!focused && controller.focusedNoteDay != null) {
-      WidgetsBinding.instance.addPostFrameCallback(
-        (_) => controller.clearNoteFocus(),
-      );
-    }
     return _DailyNoteRow(
       key: const ValueKey('daily-note-row'),
       controller: controller,

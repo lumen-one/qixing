@@ -1,3 +1,10 @@
+/// 同一天（只看年月日）。
+bool isSameDay(DateTime a, DateTime b) =>
+    a.year == b.year && a.month == b.month && a.day == b.day;
+
+/// 取当天零点（记录与日期比较一律按"天"算）。
+DateTime dayOf(DateTime d) => DateTime(d.year, d.month, d.day);
+
 /// 时间系统：跳过休息时间的工时日历。
 ///
 /// "现实时间"不等于"工作时间"。所有调度计算（可用工时、间隔、snooze）

@@ -68,6 +68,12 @@ void main() {
     expect(find.text(panelUnavailableNotice), findsOneWidget);
     expect(find.byType(TabBar), findsNothing);
     expect(find.byIcon(Icons.menu), findsNothing);
+
+    // 提示要给出下一步：设置屏第一个区就是权限引导。
+    expect(find.widgetWithText(SnackBarAction, '去设置'), findsOneWidget);
+    await tester.tap(find.text('去设置'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('返回'), findsOneWidget, reason: '已经落在设置屏');
   });
 }
 

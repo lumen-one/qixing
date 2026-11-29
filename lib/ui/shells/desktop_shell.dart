@@ -47,18 +47,39 @@ class _DesktopShellState extends State<DesktopShell> {
   /// 桌面上不"展开落页"，但换个窗口重开时落在哪一页该与手机一致。
   late final PageController _pageCtrl;
 
+  /// 上一次的翻页请求序号：桌面左栏一直摆着，没有"展开"那一拍，
+  /// 提醒对话框的『看今日清单』只能靠它把左栏翻走。
+  int _seenPageRequest = 0;
+
   @override
   void initState() {
     super.initState();
     _pageCtrl = PageController(
       initialPage: defaultPanelPageIndex(widget.controller.settings),
     );
+    _seenPageRequest = widget.controller.panelPageRequest;
+    widget.controller.addListener(_onChange);
   }
 
   @override
   void dispose() {
+    widget.controller.removeListener(_onChange);
     _pageCtrl.dispose();
     super.dispose();
+  }
+
+  /// 翻页请求：只认新的那一次，不跟着每次 notify 往回跳。
+  void _onChange() {
+    if (!mounted) return;
+    final request = widget.controller.panelPageRequest;
+    if (request == _seenPageRequest) return;
+    _seenPageRequest = request;
+    if (!_pageCtrl.hasClients) return;
+    _pageCtrl.animateToPage(
+      widget.controller.focusPage,
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOutCubic,
+    );
   }
 
   void _openSettingsPage() {

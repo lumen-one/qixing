@@ -6,6 +6,7 @@ import '../../application/delivery.dart';
 import '../../domain/plan.dart';
 import '../app_controller.dart';
 import '../dialogs/snooze_sheet.dart';
+import '../panel_pages.dart';
 import '../theme.dart';
 import '../time_format.dart';
 
@@ -153,14 +154,18 @@ class _ReminderListenerState extends State<ReminderListener> {
     );
   }
 
-  /// 去今日清单：面板就地展开并落今日页。
+  /// 去今日清单：两个壳两条路。
   ///
-  /// App 内没有第二套清单（ui-interaction.md §10），面板起不来就提示一句；
-  /// 桌面上本来就没有面板，按钮维持"点了不跳"的既有形态、不弹误导提示。
+  /// 悬浮壳就地展开面板并落今日页（App 内没有第二套清单，起不来就提示一句）；
+  /// 桌面没有面板，"今日清单"就是左边那一栏，翻过去即可。
   Future<void> _goToday() async {
     if (await widget.controller.expandOverlay(page: 'today')) return;
-    if (!mounted || !widget.controller.caps.systemHandle) return;
-    widget.controller.reportPanelUnavailable();
+    if (!mounted) return;
+    if (widget.controller.caps.systemHandle) {
+      widget.controller.reportPanelUnavailable();
+    } else {
+      widget.controller.requestPanelPage(PanelPage.today);
+    }
   }
 
   /// 日签：一条提示，去处是今日清单那一行（决定卡 2026-11-28）。

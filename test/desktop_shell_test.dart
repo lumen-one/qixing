@@ -13,6 +13,7 @@ import 'package:qixing/domain/time_context.dart';
 import 'package:qixing/repository/memory_task_repository.dart';
 import 'package:qixing/scheduler/slack_scheduler.dart';
 import 'package:qixing/ui/app_controller.dart';
+import 'package:qixing/ui/panel_pages.dart';
 import 'package:qixing/ui/panels/completed_panel.dart';
 import 'package:qixing/ui/panels/notes_panel.dart';
 import 'package:qixing/ui/panels/settings_panel.dart';
@@ -112,6 +113,18 @@ void main() {
     await pumpShell(tester, defaultPage: 'completed');
     expect(find.byType(CompletedPanel), findsOneWidget);
     expect(find.byType(TodayPanel), findsNothing);
+  });
+
+  testWidgets('桌面翻页：提醒里的「看今日清单」把左栏翻到今日页', (tester) async {
+    final controller = await pumpShell(tester, defaultPage: 'completed');
+    expect(find.byType(CompletedPanel), findsOneWidget);
+
+    // 桌面没有悬浮面板可展开（expandOverlay 恒 false），"去今日"就是翻左栏。
+    controller.requestPanelPage(PanelPage.today);
+    await tester.pumpAndSettle();
+
+    expect(find.byType(TodayPanel), findsOneWidget);
+    expect(find.text('写周报'), findsOneWidget);
   });
 
   testWidgets('窄窗口退回单栏，设置页从标题栏进', (tester) async {

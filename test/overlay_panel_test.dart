@@ -82,6 +82,31 @@ void main() {
     expect(calls.map((c) => c.method), contains('collapse'));
   });
 
+  testWidgets('收起 = 这一轮定位结束：任务高亮跟着清掉', (tester) async {
+    final controller = makeController();
+    final task = await controller.service.createTask(
+      title: '交水电费',
+      deadline: DateTime(2026, 10, 8, 14, 0),
+      type: TaskType.fixed,
+    );
+    await tester.pumpWidget(MaterialApp(
+      home: OverlayPanelShell(controller: controller, bridge: OverlayBridge()),
+    ));
+    await tester.pumpAndSettle();
+
+    controller.locateTask(task.id);
+    await tester.pumpAndSettle();
+    expect(controller.focusedTaskId, task.id);
+
+    // 原生广播收起：这一轮看完了，框不该留到下一次展开。
+    sendOverlayCall(const MethodCall('state', {
+      'expanded': false,
+      'dockedRight': true,
+    }));
+    await tester.pumpAndSettle();
+    expect(controller.focusedTaskId, isNull);
+  });
+
   testWidgets('默认页面：设置里选了任务池，展开就落在任务池', (tester) async {
     final controller = makeController(
         settings: AppSettings.defaults.copyWith(defaultPage: 'pool'));

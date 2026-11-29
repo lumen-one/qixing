@@ -1,6 +1,7 @@
 import '../domain/routine.dart';
 import '../domain/schedule.dart';
 import '../domain/task.dart';
+import '../domain/time_context.dart';
 
 /// 今日清单聚合查询（D12 / ui-interaction.md §6.1）：
 /// 七种来源——挂起组（决议 47）+ ScheduleResult（截止型/逾期）+ 开始型组 +
@@ -176,8 +177,6 @@ String dayMark(DateTime d) =>
     '${d.year}-${d.month.toString().padLeft(2, '0')}'
     '-${d.day.toString().padLeft(2, '0')}';
 
-bool _sameDay(DateTime a, DateTime b) =>
-    a.year == b.year && a.month == b.month && a.day == b.day;
 
 /// 整理序（`pool_order` → 创建时间）：任务池散件段与今日页 ⑥ 散件段共用。
 /// **计划段不用它**——那一段按日期升序，见 [buildPoolView]。
@@ -295,7 +294,7 @@ TodayView buildTodayView({
         if (deadline == null) continue;
         if (deadline.isBefore(now)) {
           overdue.add(t); // 开始型过点未完成 → 逾期组
-        } else if (_sameDay(deadline, now)) {
+        } else if (isSameDay(deadline, now)) {
           fixed.add(t);
         }
         // 明天及以后的 fixed → 任务池计划段，不进今日。
@@ -315,7 +314,7 @@ TodayView buildTodayView({
         // 到期后下一次重锚自然回来。
         // v1.9：锚点是调度计算，**与响不响铃无关**——标准档下这一页的构成与
         // 顺序只看锚点，『响铃』只在送达那一刻决定出不出声（D15 / B4）。
-        final dueToday = _sameDay(deadline, now);
+        final dueToday = isSameDay(deadline, now);
         if (scheduleMode.isManual) {
           // 无排序档不跑调度（§3.1）：没有锚点这一层，成员只认"今天到期"。
           // 所以"裕度薄、今天该动手"的远期任务留在任务池，等当天到期才出现。
@@ -324,7 +323,7 @@ TodayView buildTodayView({
         }
         final metric = schedule?.metricOf(t.id);
         final reminderToday = metric?.nextReminderAt != null &&
-            _sameDay(metric!.nextReminderAt!, now);
+            isSameDay(metric!.nextReminderAt!, now);
         if (reminderToday || dueToday) flexCandidates.add(t);
     }
   }

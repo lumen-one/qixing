@@ -1,9 +1,10 @@
-import '../../domain/logbook.dart';
+import '../domain/logbook.dart';
 
-/// App 四屏共用的日期/段文案（`app-home.md`）。
+/// 界面上的日期/段文案（`app-home.md`、日签 sheet）。
 ///
 /// 只放"怎么读"：月份节头、星期、日行日期、段起止。时间（`18:00`）仍走
-/// `ui/time_format.dart`，这里不另造一套。
+/// `ui/time_format.dart`，这里不另造一套——`dialogs/` 与 `shells/` 都从这拿，
+/// 所以它住在 `ui/` 根，不归某一类页面。
 
 const List<String> _weeks = ['一', '二', '三', '四', '五', '六', '日'];
 

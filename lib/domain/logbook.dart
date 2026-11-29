@@ -9,12 +9,11 @@
 /// 任何服务。
 library;
 
-/// 同一天（只看年月日）。
-bool isSameDay(DateTime a, DateTime b) =>
-    a.year == b.year && a.month == b.month && a.day == b.day;
+import 'time_context.dart';
 
-/// 取当天零点（记录与日期比较一律按"天"算）。
-DateTime dayOf(DateTime d) => DateTime(d.year, d.month, d.day);
+/// 日期粒度工具住在 [time_context]（调度与记录都要按"天"比），这里只是
+/// 转出去，免得所有消费方为了两个函数再记一个 import。
+export 'time_context.dart' show isSameDay, dayOf;
 
 /// 一段记录 = 日历上圈出来的一段：**连续**日期 + 文字。段与段不重叠
 /// （写入撞段即拒绝，见 `docs/sockets/logbook.md`）。

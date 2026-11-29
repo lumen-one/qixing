@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../../application/timeline.dart';
 import '../app_controller.dart';
 import '../theme.dart';
-import 'app_format.dart';
+import '../app_format.dart';
 
 /// 索引页（`docs/panels/app-home.md`『索引页』）。
 ///
@@ -12,9 +12,9 @@ import 'app_format.dart';
 /// 点不动。月历下面留空。
 class AppIndex extends StatefulWidget {
   final AppController controller;
-  /// 从哪个月份节头进来就落哪个月；null = 最近一个有内容的月份（目前只有节头一个入口，
-  /// 这个兜底是给以后别的入口留的）。
-  final DateTime? initialMonth;
+
+  /// 从哪个月份节头进来就落哪个月（唯一入口是首页的月份节头）。
+  final DateTime initialMonth;
   final ValueChanged<DateTime> onPickDay;
 
   const AppIndex({
@@ -29,29 +29,14 @@ class AppIndex extends StatefulWidget {
 }
 
 class _AppIndexState extends State<AppIndex> {
-  late DateTime _month = _startMonth();
-
-  DateTime _startMonth() {
-    final initial = widget.initialMonth;
-    if (initial != null) return DateTime(initial.year, initial.month);
-    final now = DateTime.now();
-    for (var i = 0; i < 120; i++) {
-      final month = DateTime(now.year, now.month - i);
-      final data = buildIndexMonth(
-        book: widget.controller.logBook,
-        month: month,
-        now: now,
-      );
-      if (data.hasContent) return month;
-    }
-    return DateTime(now.year, now.month);
-  }
+  late DateTime _month =
+      DateTime(widget.initialMonth.year, widget.initialMonth.month);
 
   @override
   void didUpdateWidget(covariant AppIndex oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.initialMonth != widget.initialMonth) {
-      _month = _startMonth();
+      _month = DateTime(widget.initialMonth.year, widget.initialMonth.month);
     }
   }
 

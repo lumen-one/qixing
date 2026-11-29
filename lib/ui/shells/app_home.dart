@@ -6,7 +6,7 @@ import '../../domain/logbook.dart';
 import '../app_controller.dart';
 import '../theme.dart';
 import '../widgets/inline_note.dart';
-import 'app_format.dart';
+import '../app_format.dart';
 
 /// App 首页：**时间流**（`docs/panels/app-home.md`『首页』）。
 ///
