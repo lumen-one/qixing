@@ -134,16 +134,16 @@ class OptionBar<T> extends StatelessWidget {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      if (dot != null) ...[
+                      // 色点只在**未选中**时画：选中态的底就是这颗色（或它的主色），
+                      // 再点一个同色的小圆只会被读成一颗白圈。标签本身写着颜色名，
+                      // 选中时靠实心块认就够了。
+                      if (dot != null && !on) ...[
                         Container(
                           width: 10,
                           height: 10,
                           decoration: BoxDecoration(
                             color: dot,
                             shape: BoxShape.circle,
-                            border: on
-                                ? Border.all(color: Colors.white, width: 1.4)
-                                : null,
                           ),
                         ),
                         const SizedBox(width: 6),

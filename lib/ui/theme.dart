@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 
 /// 视觉规范（ui-interaction.md §8）：**2014 年那版 Material Design**
 /// （[决议](docs/decisions/2026-11-29-material-design-1.md)）——数字纸、
@@ -461,6 +462,13 @@ ThemeData buildAppTheme(Brightness brightness,
       iconTheme: const IconThemeData(color: Colors.white, size: 20),
       titleTextStyle: const TextStyle(
           fontSize: 20, fontWeight: FontWeight.w500, color: Colors.white),
+      // 主色底上的状态栏要白图标：系统按背景亮度自己算会选黑的，
+      // 橙底（#EF6C00）算出来是「亮底配深图标」，在安卓上看不清。
+      systemOverlayStyle: const SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        statusBarIconBrightness: Brightness.light,
+        statusBarBrightness: Brightness.dark,
+      ),
     ),
     dialogTheme: DialogThemeData(
       backgroundColor: card,
@@ -539,13 +547,15 @@ ThemeData buildAppTheme(Brightness brightness,
         borderRadius: BorderRadius.all(Radius.circular(2)),
       ),
     ),
+    // 开关是「选中态」，按 MD1 该用主色；强调色（A200）只留给 FAB。
+    // 原来用 accent，整页唯一的蓝开关在橙界面里非常跳。
     switchTheme: SwitchThemeData(
       thumbColor: WidgetStateProperty.resolveWith((states) =>
-          states.contains(WidgetState.selected) ? preset.accent : null),
+          states.contains(WidgetState.selected) ? preset.primary : null),
       trackColor: WidgetStateProperty.resolveWith((states) =>
           states.contains(WidgetState.selected)
               ? Color.alphaBlend(
-                  preset.accent.withValues(alpha: 0.55), surface)
+                  preset.primary.withValues(alpha: 0.42), surface)
               : line),
     ),
     progressIndicatorTheme: ProgressIndicatorThemeData(color: preset.primary),
