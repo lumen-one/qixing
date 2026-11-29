@@ -1,7 +1,8 @@
 # 决定：视觉语言取 2014 年那版 Material Design
 
 记录：2026-11-29
-状态：生效中
+状态：部分推翻——面板头、几何与 FAB 见
+[2026-11-29-paper-head-round-corners.md](2026-11-29-paper-head-round-corners.md)
 
 ## 问题
 

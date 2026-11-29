@@ -67,8 +67,9 @@
 
 ### 2.5 MD1 视觉改版的尾巴
 
-主题层、面板头、全局圆角与逐页收口都照
-[决议](decisions/2026-11-29-material-design-1.md)做，只剩真机验收这一项：
+主题层与逐页收口照 [MD1 决议](decisions/2026-11-29-material-design-1.md) 做；面板头、全局圆角
+与 FAB 后来回到改造前的样子（[决议](decisions/2026-11-29-paper-head-round-corners.md)）。
+只剩真机验收这一项：
 
 | 事项 | 现状 | 落点 |
 |---|---|---|

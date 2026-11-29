@@ -79,7 +79,8 @@
 | [2026-11-26-daily-digest-reminder.md](2026-11-26-daily-digest-reminder.md) | 每日收尾提醒：走站点表、只排下一次、件数只算今日页编号条目 |
 | [2026-11-28-create-time-before-form.md](2026-11-28-create-time-before-form.md) | 新建点某天先问时刻：确定才进表单，取消退回月历 |
 | [2026-11-28-daily-note.md](2026-11-28-daily-note.md) | 日签单独一段，入口跟设定时刻走 |
-| [2026-11-29-material-design-1.md](2026-11-29-material-design-1.md) | 视觉语言取 2014 年那版 Material Design：三元组配色、2dp 几何、固定排版阶梯 |
+| [2026-11-29-material-design-1.md](2026-11-29-material-design-1.md) | 视觉语言取 2014 年那版 Material Design：三元组配色、固定排版阶梯（几何与面板头后被推翻） |
+| [2026-11-29-paper-head-round-corners.md](2026-11-29-paper-head-round-corners.md) | 面板头回纸色，圆角与 FAB 回到改造前的档位 |
 | [2026-11-28-note-flow.md](2026-11-28-note-flow.md) | App 首页按"月节 + 段卡 + 日行"读记录：段按结束日、今天置顶、空白日跳过 |
 
 待补（都是"会被重新质疑"的取舍，按需要慢慢写）：
