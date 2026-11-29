@@ -466,6 +466,7 @@ class _DoneRow extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: theme.textTheme.titleMedium?.copyWith(
+                  fontSize: listTitleSize,
                   fontWeight: FontWeight.w400,
                   color: theme.colorScheme.onSurfaceVariant,
                   decoration: TextDecoration.lineThrough,

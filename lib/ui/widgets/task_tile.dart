@@ -6,6 +6,11 @@ import '../app_controller.dart';
 import '../theme.dart';
 import '../time_format.dart';
 
+/// 清单行的标题字号。**六档之外的唯一一处半档**（ui-interaction.md §8）：
+/// 240dp 的行上左边有编号、右边有时间签，16 比 15 少吃一个字（长标题提早出省略号），
+/// 14 又压不住右侧那一签。它只属于这一种行，别推广到别处。
+const double listTitleSize = 15;
+
 String _two(int n) => n.toString().padLeft(2, '0');
 
 bool _sameDay(DateTime a, DateTime b) =>
@@ -164,7 +169,8 @@ class TaskTile extends StatelessWidget {
                             task.title,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.titleMedium,
+                            style: theme.textTheme.titleMedium
+                                ?.copyWith(fontSize: listTitleSize),
                           ),
                         ),
                         ..._badges(theme, metric),
