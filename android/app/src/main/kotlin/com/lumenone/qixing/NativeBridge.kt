@@ -452,7 +452,7 @@ class NativeBridge(
             }
             true
         } catch (t: Throwable) {
-            // Android 12+ 后台启动前台服务受限：明确回报失败，调用方走抽屉兜底。
+            // Android 12+ 后台启动前台服务受限：明确回报失败，调用方提示一句。
             Log.w(TAG, "expandOverlay failed: ${t.message}", t)
             false
         }

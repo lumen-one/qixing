@@ -229,19 +229,20 @@ Future<void> main() async {
   // 原生事件回流：通知按钮（含应用被杀后补做）、点通知定位、把手拖出、
   // 悬浮面板的"进应用"请求。
   //
-  // 点通知一律先走反向通道（delivery.md）：面板就地展开并定位；只有
-  // `expandOverlay` 回 false（没权限 / 服务起不来）才回落到抽屉。
+  // 点通知一律先走反向通道（delivery.md）：面板就地展开并定位。`expandOverlay`
+  // 回 false（没权限 / 服务起不来）时 App 内**没有第二套清单可退**——只提示一句，
+  // 用户要么去设置屏开权限，要么就用首页时间流。
   Future<void> openFromNotification(String tapped) async {
     if (isPlanReminderId(tapped)) {
       // 编排条目没有任务 id，按任务定位只会得到"已删除"。
       if (await controller.expandOverlay(page: 'plan')) return;
-      controller.openPlanFromNotification();
+      controller.reportPanelUnavailable();
       return;
     }
     if (isDailyDigestId(tapped)) {
       // 收尾提醒没有任务：落到今日清单，不定位具体某一件。
       if (await controller.expandOverlay(page: 'today')) return;
-      controller.openTodayFromNotification();
+      controller.reportPanelUnavailable();
       return;
     }
     if (isNoteStationId(tapped)) {
@@ -254,11 +255,11 @@ Future<void> main() async {
       )) {
         return;
       }
-      controller.openTodayFromNotification();
+      controller.reportPanelUnavailable();
       return;
     }
     if (await controller.expandOverlay(focusTaskId: tapped)) return;
-    controller.locateTask(tapped);
+    controller.reportPanelUnavailable();
   }
 
   bridge?.events.listen((event) {
@@ -271,35 +272,15 @@ Future<void> main() async {
       case 'notificationTap':
         unawaited(openFromNotification(event['taskId'] as String? ?? ''));
       case 'overlayHandleOpened':
-        {
-          // 原生降级：面板的引擎/窗口起不来，改走抽屉。事件带着这一轮的定位，
-          // 别把它丢成"只打开默认页"。
-          // `legacy` = 升级前的旧 PendingIntent（只表示"打开应用内面板"），
-          // 不代表面板坏了，不参与"不可用"的判定。
-          if (event['legacy'] != true) controller.markPanelUnavailable();
-          final taskId = event['taskId'] as String?;
-          final noteDay = event['noteDay'] as String?;
-          final page = event['page'] as String?;
-          if (taskId != null && taskId.isNotEmpty) {
-            controller.locateTask(taskId);
-          } else if (noteDay != null && noteDay.isNotEmpty) {
-            final day = DateTime.tryParse('${noteDay}T00:00:00');
-            if (day != null) {
-              controller.locateNoteDay(day);
-            } else {
-              controller.openTodayFromNotification();
-            }
-          } else if (page == 'plan') {
-            controller.openPlanFromNotification();
-          } else if (page == 'today') {
-            controller.openTodayFromNotification();
-          } else {
-            controller.requestOpenPanel();
-          }
-        }
+        // 原生降级：面板的引擎/窗口起不来，它替用户把 App 打开了。App 内没有
+        // 第二套清单，事件里那一轮定位无处可落——只提示一句。
+        // `legacy` = 升级前的旧 PendingIntent（只表示"打开应用内面板"），
+        // 不是故障，不提示。
+        if (event['legacy'] != true) controller.reportPanelUnavailable();
       case 'overlayHandleFailed':
-        // 把手视图挂不上：没有悬浮入口了，把抽屉露出来（ui-interaction §10）。
-        controller.markPanelUnavailable();
+        // 把手视图挂不上：没有悬浮入口了（ui-interaction §10）。提示留在控制器里，
+        // 系统把 App 拉起来时由壳弹出。
+        controller.reportPanelUnavailable();
       case 'panelCollapsed':
         // 面板可能刚写过任务 / 记录 / 编排：主引擎重读一遍，首页/各清单立刻看见
         // （app-home.md 的跨引擎口径；文件监听在个别 ROM 上不可靠）。
@@ -336,10 +317,10 @@ Future<void> main() async {
   AppColors.applyPreset(controller.themePreset);
   await bridge?.markReady(); // 取回应用被杀期间入队的事件
   // 贴屏把手**恒开**（§6.0）：启动就把原生那套拉起来。设置页里没有开关；
-  // 拉不起来（没给悬浮窗权限 / 系统拒绝前台服务）= 没有悬浮入口，把抽屉露出来。
+  // 拉不起来（没给悬浮窗权限 / 系统拒绝前台服务）= 没有悬浮入口，留一句提示。
   final handleReady = await controller.ensureOverlayHandle();
   // 桌面没有悬浮壳（bridge == null），别把"没有这个能力"当成"面板坏了"。
-  if (bridge != null && !handleReady) controller.markPanelUnavailable();
+  if (bridge != null && !handleReady) controller.reportPanelUnavailable();
 
   controller.startTicking(); // 前台兜底轮询（C2：只在到点后重锚 + 跨日生成）
   // Obsidian 手改实时回流（事件驱动重锚）；watch() 返回 null 时

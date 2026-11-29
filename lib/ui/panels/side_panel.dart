@@ -29,7 +29,7 @@ import 'trash_panel.dart';
 ///
 /// 四页左右横翻（页序见 [PanelPage]，**只有那一处定义**）、右下角添加区都在这里；
 /// 展开后落在哪一页由设置项 `default_page` 决定（§9 第 12 条），宿主负责"摆哪儿、
-/// 怎么进出"（滑入动画 / 悬浮窗口 / 抽屉）与"开面板时落到哪一页"。
+/// 怎么进出"（滑入动画 / 悬浮窗口 / 常驻左栏）与"开面板时落到哪一页"。
 class SidePanel extends StatefulWidget {
   final AppController controller;
   final PageController pageCtrl;
@@ -42,7 +42,7 @@ class SidePanel extends StatefulWidget {
   /// 隐私那套已由快记取代（v1.24，§6.5 / §6.8）。
   final VoidCallback? onOpenSettings;
 
-  /// Hero 标签前缀：同一棵树里放两份面板时要区分（抽屉兜底 / 悬浮窗）。
+  /// Hero 标签前缀：同一棵树里放两份面板时要区分。
   final String heroTagPrefix;
 
   const SidePanel({

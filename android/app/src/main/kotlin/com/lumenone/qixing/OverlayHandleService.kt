@@ -635,7 +635,7 @@ class OverlayHandleService : Service() {
             mainHandler.postDelayed(engineWarmup, ENGINE_WARM_DELAY_MS)
         }
         // 把手都没挂上（addHandle 已发 overlayHandleFailed 并 stopSelf）时不再展开：
-        // 应用那边已经改走抽屉，别一边开抽屉一边弹面板。
+        // 应用那边只会提示"面板打不开"，这里也不必再试。
         if (expandRequested && handleView != null) expandPanel()
         return START_STICKY
     }
@@ -776,7 +776,7 @@ class OverlayHandleService : Service() {
             handleView = null
             barView = null
             layoutParams = null
-            // 把手挂不上 = App 里没有可用入口：告诉主引擎去露抽屉（§10）。
+            // 把手挂不上 = 没有悬浮入口了：告诉主引擎提示一句（§10）。
             NativeEventQueue.publish(
                 applicationContext,
                 mapOf("type" to "overlayHandleFailed"),
@@ -1746,8 +1746,9 @@ class OverlayHandleService : Service() {
     /**
      * 引擎起不来时的降级入口（v1.5 行为）。
      *
-     * 把这一轮的定位一起带出去：应用收到 `overlayHandleOpened` 时既知道"面板不可用"，
-     * 也能直接按 taskId / noteDay / page 定位到抽屉里那一项——否则点通知只会落到默认页。
+     * 把这一轮的定位一起带出去：应用收到 `overlayHandleOpened` 就知道"面板不可用"。
+     * 定位字段（taskId / noteDay / page）照旧带上——App 内没有清单可落，但留着它们
+     * 比丢掉更省事，将来若真要在 App 里显示一条也还有个线索。
      */
     private fun fallbackOpenApp() {
         val focus = pendingFocus

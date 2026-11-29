@@ -122,7 +122,7 @@ object Notifier {
     fun buildOverlayNotification(context: Context): Notification {
         ensureChannels(context, overlay = true)
         // 点按 = 就地把面板拉出来（与 gtd/native 的 expandOverlay 同一条路），
-        // 不再跳进应用再开抽屉——抽屉只在面板不可用时才露出来。
+        // 不再跳进应用——App 内没有第二套清单可开。
         val intent = Intent(context, OverlayHandleService::class.java)
             .setAction(OverlayHandleService.ACTION_EXPAND_PANEL)
         val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE

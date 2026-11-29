@@ -153,6 +153,16 @@ class _ReminderListenerState extends State<ReminderListener> {
     );
   }
 
+  /// 去今日清单：面板就地展开并落今日页。
+  ///
+  /// App 内没有第二套清单（ui-interaction.md §10），面板起不来就提示一句；
+  /// 桌面上本来就没有面板，按钮维持"点了不跳"的既有形态、不弹误导提示。
+  Future<void> _goToday() async {
+    if (await widget.controller.expandOverlay(page: 'today')) return;
+    if (!mounted || !widget.controller.caps.systemHandle) return;
+    widget.controller.reportPanelUnavailable();
+  }
+
   /// 日签：一条提示，去处是今日清单那一行（决定卡 2026-11-28）。
   void _showNoteDialog(ReminderDraft draft) {
     showDialog<void>(
@@ -182,7 +192,7 @@ class _ReminderListenerState extends State<ReminderListener> {
           FilledButton(
             onPressed: () {
               Navigator.of(ctx).pop();
-              widget.controller.openTodayFromNotification();
+              _goToday();
             },
             child: const Text('这就写'),
           ),
@@ -220,7 +230,7 @@ class _ReminderListenerState extends State<ReminderListener> {
           FilledButton(
             onPressed: () {
               Navigator.of(ctx).pop();
-              widget.controller.openTodayFromNotification();
+              _goToday();
             },
             child: const Text('看今日清单'),
           ),

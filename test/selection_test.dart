@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qixing/application/task_service.dart';
 import 'package:qixing/domain/event.dart';
-import 'package:qixing/domain/schedule.dart';
 import 'package:qixing/domain/task.dart';
 import 'package:qixing/domain/time_context.dart';
 import 'package:qixing/repository/memory_task_repository.dart';

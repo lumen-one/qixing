@@ -353,7 +353,7 @@ class _OverlayPanelShellState extends State<OverlayPanelShell>
     return date;
   }
 
-  /// 定位产生的提示（已删除 / 已定位到…）：悬浮面板没有抽屉壳，得自己消费。
+  /// 定位产生的提示（已删除 / 已定位到…）：悬浮面板是独立引擎，得自己消费。
   void _showNotice() {
     final notice = _c.consumeNotice();
     if (notice == null || !mounted) return;

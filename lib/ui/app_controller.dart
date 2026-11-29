@@ -39,9 +39,11 @@ import 'theme.dart';
 /// 页头切换只改这一次打开，下次进来重新按入口算。
 enum ArrangeView { plan, branch }
 
-String _dayMark(DateTime d) =>
-    '${d.year}-${d.month.toString().padLeft(2, '0')}'
-    '-${d.day.toString().padLeft(2, '0')}';
+/// 面板起不来时唯一的那句话（`docs/ui-interaction.md` §10）。
+///
+/// App 内没有第二套清单可退：四页只在悬浮面板里，所以点任务行、点提醒里的
+/// 『看今日清单』都落到这一句。
+const String panelUnavailableNotice = '面板打不开：去设置里开悬浮窗权限';
 
 /// ui/ 层内的薄门面（§5.2）：
 /// - 对上：UI 的唯一入口——UI 只看见这里的命令/查询，不透传 TaskService；
@@ -155,25 +157,10 @@ class AppController extends ChangeNotifier {
   String? _pendingNotice;
   String? _focusedTaskId;
   int _focusPage = 0;
-  int _panelOpenRequest = 0;
-
-  /// 本次打开请求是通知定位（见 [consumeLocateRequest]）。
-  bool _openRequestLocates = false;
   String? _settingsFocusRoutineId;
-  int _panelCloseRequest = 0;
 
-  /// App 内"打开设置屏"的请求计数器（面板『设置』/『编辑规则』/点通知）。
+  /// App 内"打开设置屏"的请求计数器（面板『设置』/『编辑规则』）。
   int _settingsOpenRequest = 0;
-
-  /// 本次运行里"面板不可用"的判定（ui-interaction.md §10）。
-  ///
-  /// 一旦置上就留到进程结束：它管的是"要不要把抽屉入口露出来"，不是实时状态。
-  /// 触发点两条——没有悬浮窗权限（见 [canUsePanel]），或 [expandOverlay] 返回 false /
-  /// 原生降级（`overlayHandleOpened` / `overlayHandleFailed`）。
-  bool _panelUnavailable = false;
-
-  /// 悬浮窗权限的缓存；null = 还没查过（先按"有"处理，启动后刷新一次）。
-  bool? _overlayGranted;
 
   /// 面板里要聚焦的日签日期（`yyyy-MM-dd`）；TodayPanel 高亮一次后清掉。
   String? _focusedNoteDay;
@@ -250,19 +237,6 @@ class AppController extends ChangeNotifier {
   /// 面板里要聚焦的日签（`yyyy-MM-dd`）；null = 不聚焦。
   String? get focusedNoteDay => _focusedNoteDay;
 
-  /// 面板是否"不可用"（本次运行已判定）。见 [_panelUnavailable]。
-  bool get panelUnavailable => _panelUnavailable;
-
-  /// App 内要不要把抽屉入口露出来：没有可用面板时才露。
-  ///
-  /// 两条判据任一成立即"不可用"：悬浮窗权限被拒，或本次运行
-  /// [expandOverlay] 失败过 / 原生降级过。权限还没查（null）时按"可用"处理，
-  /// 启动那一次刷新会在首帧后纠正。
-  bool get canUsePanel => !_panelUnavailable && (_overlayGranted ?? true);
-
-  /// 悬浮窗权限（缓存值；没查过按"有"）。
-  bool get overlayGranted => _overlayGranted ?? true;
-
   /// 展开后默认停在哪一页（设置项 `default_page`；缺键 / 认不出的 id 回落今日清单）。
   PanelPage get defaultPanelPage => panelPageFromId(_settings.defaultPage);
 
@@ -272,9 +246,6 @@ class AppController extends ChangeNotifier {
     if (page.name == _settings.defaultPage) return;
     await updateSettings(_settings.copyWith(defaultPage: page.name));
   }
-
-  /// 侧边栏打开请求计数器（增量为"请求打开"；把手拖出/点通知都走它）。
-  int get panelOpenRequest => _panelOpenRequest;
 
   /// App 内打开设置屏的请求计数器（增量为"请求打开"）。
   int get settingsOpenRequest => _settingsOpenRequest;
@@ -600,7 +571,7 @@ class AppController extends ChangeNotifier {
 
   /// 关掉覆盖页。宿主的返回键 / 收起面板 / 覆盖页自己的『返回』都走这里。
   ///
-  /// 它同时是"面板要收起"的统一出口（悬浮壳与抽屉都调它），所以**不管覆盖页开没开**，
+  /// 它同时是"面板要收起"的统一出口（悬浮壳调它），所以**不管覆盖页开没开**，
   /// 都先跑一遍各页的收拾动作——收起面板时灵感页可能正在编辑，那点字与焦点归它自己管。
   Future<void> closeSpeedNote() async {
     await tearDownPages();
@@ -861,9 +832,6 @@ class AppController extends ChangeNotifier {
   /// 定位到设置页某条周期规则（决议 23：实例菜单的『编辑规则』）。
   String? get settingsFocusRoutineId => _settingsFocusRoutineId;
 
-  /// 关闭侧边栏请求计数器（跳设置页时用）。
-  int get panelCloseRequest => _panelCloseRequest;
-
   // ---- 关于（ui-interaction.md §9 第 14 条）----
 
   String? _appVersion;
@@ -944,7 +912,6 @@ class AppController extends ChangeNotifier {
   /// 启动时装配：读设置 + 周期实例生成 + 挂起件回挂 + 定期挑（system 订阅者语义）。
   Future<void> bootstrap() async {
     await _loadSettings();
-    await refreshOverlayAvailability();
     await syncRoutineInstances();
     await service.resumeDailyInProgress(); // 隔了一夜才启动：挂起件回挂（决议 47）
     await maybePickForToday();
@@ -973,7 +940,6 @@ class AppController extends ChangeNotifier {
   /// 回到前台：SAF 无文件监听时靠它回流（附录 B），同时补当天的实例。
   Future<void> onResumed() async {
     await refresh();
-    await refreshOverlayAvailability();
     await syncRoutineInstances();
     await syncNow(); // 回前台补一轮同步（§4.4；未接入主机时是无操作）
   }
@@ -1454,7 +1420,7 @@ class AppController extends ChangeNotifier {
   Future<void> syncRoutineInstances() async {
     final rs = routineService;
     if (rs == null) return;
-    _lastGenerationMark = _dayMark(DateTime.now());
+    _lastGenerationMark = dayMark(DateTime.now());
     try {
       await rs.generateTodayInstances();
     } catch (_) {
@@ -1464,7 +1430,7 @@ class AppController extends ChangeNotifier {
 
   /// tick 里的跨日检查：日期变了才生成（不做无谓的写盘）。
   Future<void> syncRoutineInstancesIfNewDay() async {
-    final mark = _dayMark(DateTime.now());
+    final mark = dayMark(DateTime.now());
     if (_lastGenerationMark == mark) return;
     await syncRoutineInstances();
     notifyListeners();
@@ -1513,10 +1479,6 @@ class AppController extends ChangeNotifier {
   /// 申请一项权限；返回申请后的状态（被拒 = false，UI 按 §11 降级）。
   Future<bool> ensurePermission(PermissionKind kind) async {
     final ok = await permissions?.ensure(kind) ?? true;
-    // 悬浮窗权限决定 App 内要不要露抽屉入口（§10）：申请完立刻重算。
-    if (kind == PermissionKind.overlayWindow) {
-      await refreshOverlayAvailability();
-    }
     notifyListeners();
     return ok;
   }
@@ -1556,8 +1518,8 @@ class AppController extends ChangeNotifier {
   /// 系统级贴屏把手**恒开**（ui-interaction.md §6.0）：启动时、"授予悬浮窗权限"
   /// 之后各拉一次，设置页里**没有开关**。
   ///
-  /// 返回 false = 没权限 / 系统拒绝拉起前台服务——此时 App 内只剩抽屉
-  /// （§10 的降级路），不弹提示：权限引导那一区自己会显示状态。
+  /// 返回 false = 没权限 / 系统拒绝拉起前台服务——此时 App 内没有可翻的清单，
+  /// 调用方（`main`）留一句提示；权限引导那一区自己也会显示状态。
   Future<bool> ensureOverlayHandle() async =>
       await overlayHandleControl?.call(true) ?? false;
 
@@ -1572,43 +1534,29 @@ class AppController extends ChangeNotifier {
 
   /// 把面板展开并定位（`docs/sockets/delivery.md` 的反向通道）。
   ///
-  /// 返回 false = **没有可用面板**（没权限 / 原生拉起失败），调用方走抽屉兜底；
+  /// 返回 false = **没有可用面板**（没权限 / 原生拉起失败 / 这套壳根本没有面板）；
   /// 返回 true 只代表"请求已受理"，面板是否真的可见要看随后的 `openAndFocus`。
+  /// 失败时调用方自己决定提示（[reportPanelUnavailable] 或留在原地），这里不记账
+  /// ——App 内没有"降级清单"要露。
   Future<bool> expandOverlay({
     String? focusTaskId,
     String? focusNoteDay,
     String? page,
   }) async {
     final expand = panelExpander;
-    if (expand == null) {
-      markPanelUnavailable();
-      return false;
-    }
-    final ok = await expand(
+    if (expand == null) return false;
+    return expand(
       focusTaskId: focusTaskId,
       focusNoteDay: focusNoteDay,
       page: page,
     );
-    if (!ok) markPanelUnavailable();
-    return ok;
   }
 
-  /// 把"面板不可用"记下来：App 内从此露出抽屉入口（§10）。
+  /// 面板打不开时给用户的一句提示（壳与提醒弹窗共用同一句）。
   ///
-  /// 幂等；一次运行里不撤销——用户已经走到抽屉那条路上了，入口再消失只会更糟。
-  void markPanelUnavailable() {
-    if (_panelUnavailable) return;
-    _panelUnavailable = true;
-    notifyListeners();
-  }
-
-  /// 刷新悬浮窗权限缓存（启动 / 回前台 / 申请完调用）。
-  ///
-  /// 只影响 [canUsePanel]；不碰把手与面板本身——那是原生的执行侧。
-  Future<void> refreshOverlayAvailability() async {
-    final next = await permissions?.granted(PermissionKind.overlayWindow) ?? true;
-    if (next == _overlayGranted) return;
-    _overlayGranted = next;
+  /// 只负责把话放进 [pendingNotice]，由宿主弹出来——壳在后台时不必自己开 toast。
+  void reportPanelUnavailable() {
+    _pendingNotice = panelUnavailableNotice;
     notifyListeners();
   }
 
@@ -1663,7 +1611,7 @@ class AppController extends ChangeNotifier {
     // 不记 `last_pick_date`——切回标准档时按间隔照常挑（不会因为"这几周
     // 没挑过"而记账错乱）。
     if (s.scheduleMode.isManual) return;
-    final mark = _dayMark(DateTime.now());
+    final mark = dayMark(DateTime.now());
     if (s.lastPickDate != null) {
       final last = DateTime.tryParse('${s.lastPickDate!}T00:00:00');
       if (last != null) {
@@ -1900,8 +1848,9 @@ class AppController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// 点通知正文 → 定位（§7.2 定位边界：今日高亮 / 池子高亮 / 已完成页高亮 /
-  /// 已删除 toast）。
+  /// 定位到一件任务（§7.2 定位边界：今日高亮 / 池子高亮 / 已完成页高亮 /
+  /// 已删除 toast）。宿主是悬浮面板壳（`_applyFocus` 读 [focusPage]）与
+  /// 反向通道；App 壳本身只会在 `expandOverlay` 成功时才把用户送进面板。
   ///
   /// 返回 false = 这一件已经不在了（只发提示，没有可翻的页）；调用方别拿
   /// [focusPage] 当目标——那是上一次定位留下的值。
@@ -1913,8 +1862,6 @@ class AppController extends ChangeNotifier {
       // 已完成 → 跳已完成页定位高亮（§6.7）：不再是一句"该任务已完成"的死路 toast。
       _focusedTaskId = taskId;
       _focusPage = PanelPage.completed.index;
-      _openRequestLocates = true;
-      _panelOpenRequest++;
       _pendingNotice = '已定位到「${task.title}」（已完成）';
     } else {
       final inToday = todayView;
@@ -1929,34 +1876,17 @@ class AppController extends ChangeNotifier {
       ].any((t) => t.id == taskId);
       _focusedTaskId = taskId;
       _focusPage = inTodayList ? PanelPage.today.index : PanelPage.pool.index;
-      _openRequestLocates = true;
-      _panelOpenRequest++;
       _pendingNotice = '已定位到「${task.title}」';
     }
     notifyListeners();
     return task != null;
   }
 
-  /// 点编排条目的提醒 → 展开面板并落到编排页的今天。
+  /// 面板里翻到指定页（反向通道的 `page` 参数）。没有具体条目可高亮。
   ///
-  /// 不走 [locateTask]：条目没有任务 id，按任务去查只会得到"已删除"。
-  void openPlanFromNotification() {
-    _focusPage = PanelPage.today.index;
-    _openRequestLocates = false;
-    _panelOpenRequest++;
-    openPlan();
-    notifyListeners();
-  }
-
-  /// 每日收尾 / 日签通知被点：展开面板落今日清单（决定卡 2026-11-26）。
-  /// 没有具体任务可定位，所以只给目标页，不写 focusedTaskId。
-  void openTodayFromNotification() => requestPanelPage(PanelPage.today);
-
-  /// 面板里翻到指定页（通知 / 反向通道的 `page` 参数）。没有具体条目可高亮。
+  /// 只有悬浮面板壳消费它（翻自己的 `PageController`）；App 壳里四页不存在。
   void requestPanelPage(PanelPage page) {
     _focusPage = page.index;
-    _openRequestLocates = true;
-    _panelOpenRequest++;
     notifyListeners();
   }
 
@@ -1966,11 +1896,9 @@ class AppController extends ChangeNotifier {
   /// 时 TodayPanel 也拿不到那一行，它会自己把 focus 清掉。
   void locateNoteDay(DateTime day) {
     _focusPage = PanelPage.today.index;
-    _openRequestLocates = true;
     if (isSameDay(day, DateTime.now())) {
-      _focusedNoteDay = _dayMark(day);
+      _focusedNoteDay = dayMark(day);
     }
-    _panelOpenRequest++;
     notifyListeners();
   }
 
@@ -1994,23 +1922,6 @@ class AppController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// 本次"打开面板"的请求是不是通知定位触发的。
-  ///
-  /// **读一次即清**：`focusedTaskId` 会一直留着给条目高亮（没有 clearFocus 的调用点），
-  /// 拿它判"这次是定位"会让此后每次打开都跳回上次那条。
-  bool consumeLocateRequest() {
-    final locating = _openRequestLocates;
-    _openRequestLocates = false;
-    return locating;
-  }
-
-  /// 把手拖出（系统级悬浮窗）→ 打开面板。
-  void requestOpenPanel() {
-    _openRequestLocates = false;
-    _panelOpenRequest++;
-    notifyListeners();
-  }
-
   String? consumeNotice() {
     final n = _pendingNotice;
     _pendingNotice = null;
@@ -2023,21 +1934,19 @@ class AppController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// 悬浮窗把用户送进应用（"打开设置"）：关掉应用内面板、露出设置页主体。
+  /// 悬浮窗把用户送进应用（"打开设置"）：App 壳落到设置屏。
   void openSettingsPage() {
     _settingsOpenRequest++;
-    _panelCloseRequest++;
     notifyListeners();
   }
 
-  /// 侧边栏里点『编辑规则』：关面板 + 设置页定位到该规则（决议 23）。
+  /// 侧边栏里点『编辑规则』：App 壳落设置屏并定位到该规则（决议 23）。
   ///
   /// 悬浮窗宿主（系统级面板）不是应用主体，本地没有设置页可翻——
   /// 装配点给它注入 [onOpenSettingsRequested]，改成"打开应用并定位"。
   void focusRoutineInSettings(String routineId) {
     _settingsFocusRoutineId = routineId;
     _settingsOpenRequest++;
-    _panelCloseRequest++;
     notifyListeners();
     onOpenSettingsRequested?.call(routineId);
   }

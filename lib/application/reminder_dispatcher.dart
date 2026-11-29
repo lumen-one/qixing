@@ -199,6 +199,17 @@ class ReminderDispatcher {
     final candidates = <_StationCandidate>[];
     final planStations = <String, PlanReminder>{};
 
+    // 撞点就往后挪一分钟（最多一小时）：收尾与日签这两站**过点就整天没有**，
+    // 别的源落选还有"重锚挂到 now+1s"兜底，它们没有。
+    DateTime avoidCollision(DateTime at) {
+      var next = at;
+      var guard = 0;
+      while (candidates.any((c) => c.at == next) && guard++ < 60) {
+        next = next.add(const Duration(minutes: 1));
+      }
+      return next;
+    }
+
     // 编排：未来每一站都是静态的，一次排全。同一分钟共用一个 id（PlanService
     // 已合并过），按 id 记下正文，到点回传时好认人。
     for (final p in plans?.allReminders(current) ?? const <PlanReminder>[]) {
@@ -265,14 +276,8 @@ class ReminderDispatcher {
         minutesOfDay: dailyReminderMinutes,
       );
       if (digest != null) {
-        // 撞点就往后挪一分钟：默认的 18:00 恰好也是新建截止时刻的缺省值，同一分钟
-        // 有任务闹钟不是小概率。别的源落选还有"重锚挂到 now+1s"兜底，收尾这一站
-        // 过点就顺延到明天——丢了就是整天没有，所以让它在撞点上绕开。
-        var at = digest.at;
-        var guard = 0;
-        while (candidates.any((c) => c.at == at) && guard++ < 60) {
-          at = at.add(const Duration(minutes: 1));
-        }
+        // 默认的 18:00 恰好也是新建截止时刻的缺省值，同一分钟有任务闹钟不是小概率。
+        final at = avoidCollision(digest.at);
         candidates.add(_StationCandidate(
           at: at,
           priority: 3,
@@ -298,12 +303,8 @@ class ReminderDispatcher {
         scheduleMode: service.scheduleMode,
       );
       if (note != null) {
-        // 与收尾同款：过点就整天没有，撞上别的站宁可晚一分钟。收尾先占位，这一站绕开。
-        var at = note.at;
-        var guard = 0;
-        while (candidates.any((c) => c.at == at) && guard++ < 60) {
-          at = at.add(const Duration(minutes: 1));
-        }
+        // 与收尾同款：过点就整天没有，撞上别的站宁可晚一分钟（收尾先占位）。
+        final at = avoidCollision(note.at);
         candidates.add(_StationCandidate(
           at: at,
           priority: 4,

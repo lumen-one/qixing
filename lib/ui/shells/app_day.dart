@@ -12,7 +12,7 @@ import 'app_format.dart';
 /// 当天详情（`docs/panels/app-home.md`『当天详情』）。
 ///
 /// 入口是首页的今天摘要行或日行。**日签是这里唯一可写的字段**；任务只读，
-/// 点一下去悬浮面板定位（`onTaskTap` 由壳决定 `expandOverlay` 还是抽屉兜底）。
+/// 点一下去悬浮面板定位（`onTaskTap` 由壳接到 `expandOverlay`）。
 class AppDayDetail extends StatelessWidget {
   final AppController controller;
   final DateTime day;
@@ -169,7 +169,10 @@ class AppDayDetail extends StatelessWidget {
   Widget _segmentCard(ThemeData theme, LogSegment segment) {
     final muted = theme.colorScheme.onSurfaceVariant;
     final segments = controller.logBook.segmentsInOrder;
-    final index = segments.indexWhere((s) => identical(s, segment));
+    // 按内容找（起止日 + 文字），不按对象身份：记录册每读一次盘就是一批新对象，
+    // `identical` 会让所有段卡在那之后一起回落到 0 号色。
+    final ref = LogSegmentRef.of(segment);
+    final index = segments.indexWhere(ref.matches);
     final palette = AppColors.preset.bandsFor(theme.brightness);
     final band = palette[(index < 0 ? 0 : index) % palette.length];
     return Padding(

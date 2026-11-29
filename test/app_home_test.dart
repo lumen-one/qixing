@@ -264,7 +264,6 @@ void main() {
 
   testWidgets('壳：首页右上角进设置屏，返回回首页', (tester) async {
     final controller = await make();
-    controller.markPanelUnavailable(); // 抽屉兜底形态
     await tester.pumpWidget(testApp(home: AndroidShell(controller: controller)));
     await tester.pumpAndSettle();
 
@@ -293,7 +292,6 @@ void main() {
     final oldest = days.last;
     final oldestMonthCount =
         days.where((d) => d.year == oldest.year && d.month == oldest.month).length;
-    controller.markPanelUnavailable();
     await tester.binding.setSurfaceSize(const Size(400, 800));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(testApp(home: AndroidShell(controller: controller)));
@@ -324,7 +322,6 @@ void main() {
     final start = today.subtract(const Duration(days: 3));
     await controller.addLog(start: start, end: end, text: '段正文');
     await controller.setDailyNote(end, '段内那句');
-    controller.markPanelUnavailable();
     await tester.binding.setSurfaceSize(const Size(400, 800));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(testApp(home: AndroidShell(controller: controller)));
@@ -362,7 +359,6 @@ void main() {
       completedAt: DateTime(day.year, day.month, day.day, 12, 0),
     ));
     await controller.refresh();
-    controller.markPanelUnavailable();
     await tester.binding.setSurfaceSize(const Size(400, 800));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(testApp(home: AndroidShell(controller: controller)));
@@ -382,16 +378,15 @@ void main() {
     expect(find.text('段内那句'), findsNothing, reason: '段卡仍是收起的');
   });
 
-  testWidgets('壳：详情里点任务 → 面板不可用就开抽屉定位', (tester) async {
+  testWidgets('壳：详情里点任务 → 面板打不开就留在原地提示', (tester) async {
     final controller = await make();
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
-    final task = await controller.service.createTask(
+    await controller.service.createTask(
       title: '今天要交的',
       deadline: DateTime(today.year, today.month, today.day, 23, 59),
       type: TaskType.fixed,
     );
-    controller.markPanelUnavailable();
     await tester.pumpWidget(testApp(home: AndroidShell(controller: controller)));
     await tester.pumpAndSettle();
 
@@ -400,20 +395,21 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('今天要交的'), findsOneWidget);
 
-    // 详情里点任务：没有 panelExpander → 展开失败 → 回首页 + 开抽屉。
+    // 详情里点任务：没有 panelExpander → 展开失败 → 没有第二套清单可跳，
+    // 留在当天详情并提示一句（ui-interaction.md §10）。
     await tester.tap(find.text('今天要交的'));
     await tester.pumpAndSettle();
 
-    expect(controller.panelUnavailable, isTrue);
-    expect(find.byType(TabBar), findsOneWidget, reason: '抽屉作为兜底已打开');
-    expect(task.id, isNotEmpty);
+    expect(find.text(panelUnavailableNotice), findsOneWidget);
+    expect(find.text('今天要交的'), findsOneWidget,
+        reason: '不跳首页、不开抽屉，留在原地');
+    expect(find.byType(TabBar), findsNothing, reason: 'App 内没有四页清单');
   });
 
   testWidgets('壳：点日行进当天详情，返回回首页', (tester) async {
     final controller = await make();
     final y = dayBefore(1);
     await controller.setDailyNote(y, '昨天那句');
-    controller.markPanelUnavailable();
     await tester.pumpWidget(testApp(home: AndroidShell(controller: controller)));
     await tester.pumpAndSettle();
 

@@ -8,7 +8,8 @@ import 'package:qixing/repository/memory_task_repository.dart';
 import 'package:qixing/scheduler/slack_scheduler.dart';
 import 'package:qixing/ui/app_controller.dart';
 import 'package:qixing/ui/dialogs/create_task_sheet.dart';
-import 'package:qixing/ui/shells/android_shell.dart';
+import 'package:qixing/ui/panel_pages.dart';
+import 'package:qixing/ui/panels/side_panel.dart';
 
 import 'test_app.dart';
 
@@ -41,27 +42,29 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(420, 860));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.runAsync(controller.bootstrap);
-    // 新建流程走的是抽屉里的「+」：按"面板不可用"起（§10）。
-    controller.markPanelUnavailable();
+    // 新建流程走面板右下角那双钮：这里用与桌面左栏同一套 [SidePanel] 当宿主
+    // （App 内没有抽屉，四页只在面板里）。
+    final pageCtrl =
+        PageController(initialPage: defaultPanelPageIndex(controller.settings));
+    addTearDown(pageCtrl.dispose);
     await tester.pumpWidget(
-      testApp(home: AndroidShell(controller: controller)),
+      testApp(
+        home: Scaffold(
+          body: SidePanel(
+            controller: controller,
+            pageCtrl: pageCtrl,
+            onOpenCalendar: () {},
+          ),
+        ),
+      ),
     );
     await tester.pumpAndSettle();
     return controller;
   }
 
-  /// 打开抽屉 → 点右下角「+」→ 落到日期页。
-  ///
-  /// 两个宿主各挂一份 [PanelDock]，这里限定抽屉里那一份。
+  /// 点右下角「+」→ 落到日期页。
   Future<void> openCreateFlow(WidgetTester tester) async {
-    await tester.tap(find.byIcon(Icons.menu));
-    await tester.pumpAndSettle();
-    await tester.tap(
-      find.descendant(
-        of: find.byType(Drawer),
-        matching: find.byIcon(Icons.add),
-      ),
-    );
+    await tester.tap(find.widgetWithIcon(FloatingActionButton, Icons.add));
     await tester.pumpAndSettle();
   }
 

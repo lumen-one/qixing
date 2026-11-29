@@ -9,7 +9,7 @@ import 'task_selection.dart';
 /// 面板右下角那一块（§6.1 / §10#23）：平时是两个浮出钮（日历 + 添加待办），
 /// **选择模式下整块换成批处理条**（同一位置，不另起一行）。
 ///
-/// 两个宿主（[SidePanel] 与应用内抽屉）共用：[selection] 由宿主持有并往下传
+/// 宿主是 [SidePanel]：[selection] 由宿主持有并往下传
 /// （选中跨页保留），这里只按状态决定摆哪一条。Positioned 必须直接挂在
 /// Stack 上，所以它包着 AnimatedBuilder 而不是反过来。
 ///
@@ -172,7 +172,7 @@ class _DockScrollListenerState extends State<DockScrollListener> {
 }
 
 
-/// 日历 + 添加待办。[heroTagPrefix] 区分面板/抽屉/悬浮窗几处实例，
+/// 日历 + 添加待办。[heroTagPrefix] 区分面板/悬浮窗几处实例，
 /// 避免 Hero 标签冲突。
 class _ActionsRow extends StatelessWidget {
   final AppController controller;

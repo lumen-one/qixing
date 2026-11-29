@@ -56,7 +56,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.testTextInput.hasAnyClients, isTrue);
 
-    // 面板收起的统一出口（悬浮壳与抽屉都调它）。
+    // 面板收起的统一出口（悬浮壳调它）。
     await c.closeSpeedNote();
     await tester.pump();
 
