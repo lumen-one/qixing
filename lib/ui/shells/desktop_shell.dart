@@ -142,9 +142,9 @@ class _DesktopShellState extends State<DesktopShell> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Padding(
-                    // 左边留 8dp 让卡片浮起来，顶边贴住 AppBar：两条主色带接成一块
-                    // L 形，MD1 的抽屉就是这么贴着顶栏的（§6.10）。
-                    padding: const EdgeInsets.fromLTRB(8, 0, 6, 8),
+                    // 左栏贴住窗口左边与顶栏：主色带与 AppBar 拼成一块完整的 L 形，
+                    // 少一条纸色的缝。常驻左栏本来就是抽屉的角色（§6.10）。
+                    padding: const EdgeInsets.fromLTRB(0, 0, 6, 8),
                     child: SizedBox(
                       width: desktopPanelWidth(size.width),
                       child: panel,
