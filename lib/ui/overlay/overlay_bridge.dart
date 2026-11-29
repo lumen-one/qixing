@@ -20,6 +20,14 @@ class OverlayBridge {
 
   Stream<OverlayDragEvent> get drags => _drags.stream;
 
+  /// 系统返回键：安卓覆盖窗口上由原生扣下再发过来。
+  ///
+  /// 覆盖窗口不是 Activity，Flutter 的 `popRoute` 不会从这里进来，`PopScope`
+  /// 在真机上收不到——所以原生先截 `KEYCODE_BACK`，再发这一条。
+  final StreamController<void> _backs = StreamController<void>.broadcast();
+
+  Stream<void> get backs => _backs.stream;
+
   /// 应用发来的"展开并定位"请求（`docs/sockets/delivery.md` 的反向通道）。
   ///
   /// 面板壳要等 `overlayMain` 装配完才挂监听，原生可能在这之前就发了：没有监听者
@@ -82,6 +90,8 @@ class OverlayBridge {
       if (call.method == 'panelWarmup') _drags.add(const PanelWarmup());
       // 预热窗口到点被摘：树可以卸了，下次按下再建。
       if (call.method == 'panelCooldown') _drags.add(const PanelCooldown());
+      // 系统返回键（原生扣下来的 `KEYCODE_BACK`）。
+      if (call.method == 'panelBack') _backs.add(null);
 
       // 松手：落点（逻辑像素）交给 Dart，方块由这里接管飞向屏幕中央。
       if (call.method == 'quickNoteOpen' && call.arguments is Map) {

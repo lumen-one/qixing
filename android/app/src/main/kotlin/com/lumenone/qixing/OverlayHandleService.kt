@@ -22,6 +22,7 @@ import android.provider.Settings
 import android.util.Log
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.VelocityTracker
@@ -1907,6 +1908,18 @@ class OverlayHandleService : Service() {
             val params = panelParams ?: buildPanelParams().apply {
                 // 预热窗口：屏外没内容、碰不着、也不抢焦点（§6.0）。
                 if (warm) flags = flags or WARM_FLAGS
+            }
+            // 系统返回键：覆盖窗口不是 Activity，Flutter 收不到 `popRoute`，
+            // `PopScope` 在真机上根本不会被叫到——按键被 FlutterView 吃掉，
+            // 面板既不收、也不会穿透给底下的 App（真机上就是这样）。
+            // 这里在 View 这一层先接下来（`setOnKeyListener` 比 `onKeyDown` 早），
+            // 再交给 Dart 决定是收覆盖页还是收面板。
+            view.setOnKeyListener { _, keyCode, event ->
+                if (keyCode != KeyEvent.KEYCODE_BACK) return@setOnKeyListener false
+                if (event.action == KeyEvent.ACTION_UP) {
+                    overlayChannel?.invokeMethod("panelBack", null)
+                }
+                true
             }
             wm.addView(view, params)
             panelView = view

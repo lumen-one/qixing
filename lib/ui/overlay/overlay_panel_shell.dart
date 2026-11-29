@@ -76,6 +76,7 @@ class _OverlayPanelShellState extends State<OverlayPanelShell>
   bool _skipDefaultLanding = false;
 
   StreamSubscription<PanelFocusRequest>? _focusSub;
+  StreamSubscription<void>? _backSub;
 
   /// 松手后的补满/滑回动画（剩余越多动得越久，都在 60–220ms 一档）。
   late final AnimationController _settleCtrl;
@@ -140,6 +141,7 @@ class _OverlayPanelShellState extends State<OverlayPanelShell>
     });
     _dragSub = widget.bridge.drags.listen(_onDrag);
     _focusSub = widget.bridge.focuses.listen(_onFocus);
+    _backSub = widget.bridge.backs.listen((_) => _handleBack());
     // 原生"继续拖到面板宽"那条上限要用面板宽（§6.8）：首帧与设置变化时上报。
     WidgetsBinding.instance.addPostFrameCallback((_) => _reportPanelWidth());
   }
@@ -148,6 +150,7 @@ class _OverlayPanelShellState extends State<OverlayPanelShell>
   void dispose() {
     _dragSub?.cancel();
     _focusSub?.cancel();
+    _backSub?.cancel();
     _stateSub?.cancel();
     _settleCtrl.dispose();
     _c.removeListener(_onChange);
@@ -192,6 +195,50 @@ class _OverlayPanelShellState extends State<OverlayPanelShell>
     final stale = _pageCtrl;
     _pageCtrl = PageController(initialPage: target);
     stale.dispose();
+  }
+
+  /// 系统返回键：**两步收**（§6.9 / §6.11 / §6.13 / §6.14）。
+  ///
+  /// 两个入口都汇到这里：原生在覆盖窗口上扣下的 `KEYCODE_BACK`
+  /// （[OverlayBridge.backs]），以及框架的 `PopScope`——后者只有带 Activity 的壳
+  /// 才会被叫到，覆盖窗口上永远不会。
+  void _handleBack() {
+    if (!mounted) return;
+    // 弹层先收：对话框与底部 sheet 是 Navigator 路由，`canPop: false` 拦不住它们。
+    // 不在这里显式 pop，返回键会越过弹层直接把整个面板收掉。
+    final nav = Navigator.of(context);
+    if (nav.canPop()) {
+      nav.pop();
+      return;
+    }
+    // 快记输入条：面板这时本来就不在，先摘它。
+    if (_quickOrigin != null) {
+      unawaited(_closeQuickNote());
+      return;
+    }
+    // 覆盖页开着：返回键只收它，面板留在原地。
+    if (widget.controller.speedNoteOpen) {
+      unawaited(widget.controller.closeSpeedNote());
+      return;
+    }
+    if (widget.controller.trashOpen) {
+      widget.controller.closeTrash();
+      return;
+    }
+    if (widget.controller.planOpen) {
+      widget.controller.closePlan();
+      return;
+    }
+    if (widget.controller.mainlineOpen) {
+      widget.controller.closeMainline();
+      return;
+    }
+    // 任务池的搜索框是页内的一条（§6.3），不是覆盖页：同样先收它，再按才收面板。
+    if (widget.controller.poolSearchOpen) {
+      widget.controller.closePoolSearch();
+      return;
+    }
+    _collapse();
   }
 
   Future<void> _collapse() async {
@@ -497,29 +544,7 @@ class _OverlayPanelShellState extends State<OverlayPanelShell>
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
-        // 覆盖页开着：返回键只收它，面板留在原地（§6.9 / §6.11 / §6.13 / §6.14 两步收）
-        if (widget.controller.speedNoteOpen) {
-          unawaited(widget.controller.closeSpeedNote());
-          return;
-        }
-        if (widget.controller.trashOpen) {
-          widget.controller.closeTrash();
-          return;
-        }
-        if (widget.controller.planOpen) {
-          widget.controller.closePlan();
-          return;
-        }
-        if (widget.controller.mainlineOpen) {
-          widget.controller.closeMainline();
-          return;
-        }
-        // 任务池的搜索框是页内的一条（§6.3），不是覆盖页：同样先收它，再按才收面板。
-        if (widget.controller.poolSearchOpen) {
-          widget.controller.closePoolSearch();
-          return;
-        }
-        _collapse();
+        _handleBack();
       },
       child: Scaffold(
         backgroundColor: Colors.transparent,
