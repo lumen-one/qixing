@@ -131,7 +131,7 @@ IMPORTANCE_HIGH——横幅必现，区别只在有没有声音与震动，`sile
 | ----------------- | ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
 | 原生命令/事件通道 | `gtd/overlay`（MethodChannel）                          | 上行：`notifyReady` / `collapse` / `expand` / `openApp{target,routineId}` / `panelWidth{dp}`；下行：`state{expanded,dockedRight,handleCenterY}` / `panelDrag{dx}` / `panelDragEnd{open}` / `quickNoteStart` / `quickNoteCancel` / `quickNoteOpen{x,y}` / `openAndFocus{taskId,noteDay,page}` |
 | 第二个引擎入口    | `lib/overlay_main.dart`（DartEntrypoint `overlayMain`） | 只剩入口与装配：装配**同一套** domain/application（自己的实例）；通道桥与面板宿主壳 `OverlayBridge` / `OverlayPanelShell` 在 `lib/ui/overlay/`                        |
-| 面板本体          | `lib/ui/panels/side_panel.dart`                         | `SidePanel` / `PullOverlayReveal` / `QuickNoteLayer`（拖出头快记）/ `PanelOnboardDialog`：**悬浮面板与 App 内抽屉共用同一份**（快记只在悬浮窗用） |
+| 面板本体          | `lib/ui/panels/side_panel.dart`                         | `SidePanel` / `PullOverlayReveal` / `QuickNoteLayer`（拖出头快记）/ `PanelOnboardDialog`：**悬浮面板与桌面左栏共用同一份**（快记只在悬浮窗用） |
 | 窗口              | 原生 `OverlayHandleService`                             | 全屏**透明** `TYPE_APPLICATION_OVERLAY` 窗口承载引擎的 FlutterView；展开时隐藏原生把手                   |
 
 > `handleCenterY`（逻辑像素）= 原生把手的中心 Y：面板垂直居中于它（ui-interaction.md
@@ -149,11 +149,12 @@ IMPORTANCE_HIGH——横幅必现，区别只在有没有声音与震动，`sile
 `default_page`；`plan` = 今日页 + 编排覆盖页。带定位的展开**优先于**默认页与"今日页先亮
 编排"那条习惯：`page: today` 明确关掉编排覆盖页，`focusTaskId` 翻到目标页后不再被默认页
 盖回去。应用收到 `notificationTap` 一律先走 `expandOverlay`（任务 id / `note|<日期>` /
-`daily|<日期>` / `plan|…` 各按契约传），返回 false 才回落到抽屉定位；原生降级路径发出的
-`overlayHandleOpened` 表示"面板起不来"，并带上这一轮的 `taskId` / `noteDay` / `page`——
-应用置 `panelUnavailable` 后按它落抽屉（升级前创建的旧 intent 会带 `legacy`，只打开
-抽屉、不改判定）。把手视图挂不上时另发 `overlayHandleFailed`（只有"面板不可用"这一个
-含义，没有定位）。**面板收起时**原生再发一条 `panelCollapsed`（`gtd/native/events`）：
+`daily|<日期>` / `plan|…` 各按契约传）；返回 false 时 App 内**没有第二套清单可退**，
+只弹一句提示（[UI 文档](../ui-interaction.md) §10）。原生降级路径发出的
+`overlayHandleOpened` 表示"面板起不来"——它替用户把 App 打开，事件里那一轮的
+`taskId` / `noteDay` / `page` 落不了页（App 里没有清单），同样只提示；升级前创建的
+旧 intent 会带 `legacy`，那不是故障，不提示。把手视图挂不上时另发
+`overlayHandleFailed`（只有"面板不可用"这一个含义，没有定位）。**面板收起时**原生再发一条 `panelCollapsed`（`gtd/native/events`）：
 主引擎收到就重读一遍任务 / 记录 / 编排——首页跨引擎看见面板里刚写的那句，不依赖文件
 监听（[App 四屏](../panels/app-home.md)）。
 
