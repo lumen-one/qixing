@@ -193,7 +193,7 @@ class _PlanOverlayState extends State<PlanOverlay> {
         padding: EdgeInsets.zero,
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
       ),
-      color: on ? AppColors.accent : theme.colorScheme.onSurfaceVariant,
+      color: on ? AppColors.primary : theme.colorScheme.onSurfaceVariant,
       icon: Icon(on ? Icons.repeat_on : Icons.repeat),
       onPressed: on ? _openRepeatSheet : _enableRepeat,
     );
@@ -206,10 +206,10 @@ class _PlanOverlayState extends State<PlanOverlay> {
   Widget _viewTab(
       ThemeData theme, ArrangeView value, String label) {
     final selected = widget.controller.arrangeView == value;
-    final accent = AppColors.accent;
+    final accent = AppColors.primary;
     return InkWell(
       onTap: () => widget.controller.showArrangeView(value),
-      borderRadius: BorderRadius.circular(6),
+      borderRadius: BorderRadius.circular(2),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 7),
         child: Container(
@@ -239,7 +239,7 @@ class _PlanOverlayState extends State<PlanOverlay> {
   /// 标签是给桌面的：Windows 上横滑没有肌肉记忆，只有手势等于没有入口。
   Widget _tab(ThemeData theme, int i) {
     final selected = _index == i;
-    final accent = AppColors.accent;
+    final accent = AppColors.primary;
     return InkWell(
       onTap: () => _goTo(i),
       child: Container(
@@ -487,7 +487,7 @@ class _DayTimelineState extends State<_DayTimeline> {
   ///
   /// 它是**行间的分隔**，不是精确刻度——行距等距，游标只在跨过某一条时往前走一格。
   Widget _cursorRow(ThemeData theme) {
-    final accent = AppColors.accent;
+    final accent = AppColors.primary;
     return SizedBox(
       key: _nowKey,
       height: 24,
@@ -563,7 +563,7 @@ class _DayTimelineState extends State<_DayTimeline> {
             : hint;
     final line = theme.colorScheme.outlineVariant;
     // 游标以上的竖线用强调色：这一段是今天已经走完的部分（进度条的"已过"）。
-    final rail = beforeCursor ? AppColors.accent.withValues(alpha: 0.45) : line;
+    final rail = beforeCursor ? AppColors.primary.withValues(alpha: 0.45) : line;
     final isLast = index == entries.length - 1;
 
     final row = Stack(
@@ -616,7 +616,7 @@ class _DayTimelineState extends State<_DayTimeline> {
                 decoration: BoxDecoration(
                   color: theme.colorScheme.surfaceContainerHighest
                       .withValues(alpha: 0.5),
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(2),
                 ),
                 child: Text(
                   entry.title,
@@ -674,14 +674,14 @@ class _DayTimelineState extends State<_DayTimeline> {
       return Padding(
         padding: const EdgeInsets.only(top: 4),
         child: InkWell(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(2),
           onTap: _startAdding,
           child: Container(
             height: 44,
             decoration: BoxDecoration(
               border: Border.all(
                   color: theme.colorScheme.outlineVariant.withValues(alpha: 0.6)),
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(2),
             ),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
@@ -704,8 +704,8 @@ class _DayTimelineState extends State<_DayTimeline> {
           margin: const EdgeInsets.only(top: 4),
           padding: const EdgeInsets.fromLTRB(6, 4, 4, 4),
           decoration: BoxDecoration(
-            border: Border.all(color: AppColors.accent.withValues(alpha: 0.5)),
-            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: AppColors.primary.withValues(alpha: 0.5)),
+            borderRadius: BorderRadius.circular(2),
           ),
           child: Row(
             children: [
@@ -810,7 +810,7 @@ class _DayTimelineState extends State<_DayTimeline> {
       decoration: BoxDecoration(
         border: Border.all(
             color: theme.colorScheme.outlineVariant.withValues(alpha: 0.6)),
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(2),
       ),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxHeight: _candidateMaxHeight),
@@ -828,7 +828,7 @@ class _DayTimelineState extends State<_DayTimeline> {
             itemBuilder: (context, i) {
               final title = items[i];
               return InkWell(
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(2),
                 onTap: () => _pickCandidate(title),
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(12, 9, 12, 9),
@@ -848,7 +848,7 @@ class _DayTimelineState extends State<_DayTimeline> {
                         Text(
                           '已排',
                           style: theme.textTheme.labelSmall
-                              ?.copyWith(color: AppColors.accent),
+                              ?.copyWith(color: AppColors.primary),
                         ),
                     ],
                   ),

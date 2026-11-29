@@ -298,9 +298,9 @@ class _DeadlineLabel extends StatelessWidget {
       style: onEditTime == null
           ? theme.textTheme.bodyMedium
           : theme.textTheme.bodyMedium?.copyWith(
-              color: AppColors.accent,
+              color: AppColors.primary,
               decoration: TextDecoration.underline,
-              decorationColor: AppColors.accent.withValues(alpha: 0.5),
+              decorationColor: AppColors.primary.withValues(alpha: 0.5),
             ),
     );
     return Row(
@@ -312,7 +312,7 @@ class _DeadlineLabel extends StatelessWidget {
         else
           InkWell(
             onTap: onEditTime,
-            borderRadius: BorderRadius.circular(6),
+            borderRadius: BorderRadius.circular(2),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
               child: time,

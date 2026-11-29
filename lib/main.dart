@@ -355,7 +355,7 @@ class GtdTodoApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // 主题预设 / 明暗模式切换 → 整体重建（AppColors.accent 是进程内当前强调色；
+    // 主题预设 / 明暗模式切换 → 整体重建（AppColors.primary 是进程内当前主色；
     // themeMode 直接读设置，深色底与语义色都在 ThemeData 里）。
     return ListenableBuilder(
       listenable: controller,

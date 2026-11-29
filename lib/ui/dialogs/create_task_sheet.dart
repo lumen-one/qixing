@@ -290,9 +290,9 @@ class _CreateFlowSheetState extends State<_CreateFlowSheet> {
             onPressed: _value.title.trim().isEmpty || _saving ? null : _submit,
             style: FilledButton.styleFrom(
               minimumSize: const Size.fromHeight(52),
-              backgroundColor: AppColors.accent,
+              backgroundColor: AppColors.primary,
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
+                borderRadius: BorderRadius.circular(2),
               ),
             ),
             child: const Text(

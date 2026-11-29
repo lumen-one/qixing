@@ -474,7 +474,7 @@ class _SettingsPanelState extends State<SettingsPanel> {
       );
 
   List<Widget> _themeSection(AppSettings s) => [
-        // 明暗三选一（§8）：与强调色预设正交——预设换种子，明暗换中性底。
+        // 明暗三选一（§8）：与配色预设正交——预设换主色与强调色，明暗换中性底。
         // 默认跟随系统；切换立即生效（两个引擎都读同一份 settings.json）。
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
@@ -498,7 +498,7 @@ class _SettingsPanelState extends State<SettingsPanel> {
             ],
             // 选中只靠底色（§9 第 7 条）：默认那颗勾画在色点上，压掉的正
             // 是这个预设自己——色点本身就是标识，不必再叠一层。
-            swatch: (id) => AppThemePreset.fromId(id).seed,
+            swatch: (id) => AppThemePreset.fromId(id).primary,
             selected: s.themePreset,
             onChanged: (id) =>
                 _c.updateSettings(s.copyWith(themePreset: id)),
@@ -668,8 +668,10 @@ class _SectionCard extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.fromLTRB(6, 2, 6, 6),
             child: Text(title,
-                style: theme.textTheme.labelLarge?.copyWith(
-                    color: AppColors.accent, fontWeight: FontWeight.w700)),
+                style: theme.textTheme.labelMedium?.copyWith(
+                    color: AppColors.primary,
+                    fontWeight: FontWeight.w500,
+                    letterSpacing: 1.0)),
           ),
           Card(
             clipBehavior: Clip.antiAlias,

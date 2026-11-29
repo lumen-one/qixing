@@ -68,7 +68,7 @@ class SnoozeSheet extends StatelessWidget {
             ),
             for (final (label, icon, action) in entries)
               ListTile(
-                leading: Icon(icon, color: AppColors.accent),
+                leading: Icon(icon, color: AppColors.primary),
                 title: Text(label),
                 onTap: () async {
                   Navigator.of(context).pop();

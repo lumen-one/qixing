@@ -134,7 +134,7 @@ class AppDayDetail extends StatelessWidget {
   }) {
     final muted = theme.colorScheme.onSurfaceVariant;
     return InkWell(
-      borderRadius: BorderRadius.circular(6),
+      borderRadius: BorderRadius.circular(2),
       onTap: onTap,
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 7),

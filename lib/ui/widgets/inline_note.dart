@@ -116,7 +116,7 @@ class _InlineNoteState extends State<InlineNote> {
     }
     final empty = _text.text.trim().isEmpty;
     return InkWell(
-      borderRadius: BorderRadius.circular(6),
+      borderRadius: BorderRadius.circular(2),
       onTap: _startEdit,
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 4),

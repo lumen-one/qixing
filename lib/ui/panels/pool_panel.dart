@@ -250,13 +250,13 @@ class _PoolPanelState extends State<PoolPanel> {
         margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
         shape: focused
             ? RoundedRectangleBorder(
-                side: BorderSide(color: AppColors.accent, width: 1.6),
-                borderRadius: BorderRadius.circular(14),
+                side: BorderSide(color: AppColors.primary, width: 1.6),
+                borderRadius: BorderRadius.circular(2),
               )
             : null,
         child: ListTile(
           dense: true,
-          leading: Icon(Icons.repeat, size: 18, color: AppColors.accent),
+          leading: Icon(Icons.repeat, size: 18, color: AppColors.primary),
           title: Text(row.routine.title, maxLines: 1,
               overflow: TextOverflow.ellipsis),
           subtitle: Text(

@@ -106,6 +106,8 @@ class _DesktopShellState extends State<DesktopShell> {
     return ReminderListener(
       controller: controller,
       child: Scaffold(
+        // 顶栏铺主色，与左栏那条面板头色带同色同高拼成一块 L 形——
+        // 2014 年那版里 AppBar + 抽屉头就是这个组合（Gmail / Play 商店）。
         appBar: AppBar(
           title: const Text('启行'),
           actions: [
@@ -140,7 +142,9 @@ class _DesktopShellState extends State<DesktopShell> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(8, 8, 6, 8),
+                    // 左边留 8dp 让卡片浮起来，顶边贴住 AppBar：两条主色带接成一块
+                    // L 形，MD1 的抽屉就是这么贴着顶栏的（§6.10）。
+                    padding: const EdgeInsets.fromLTRB(8, 0, 6, 8),
                     child: SizedBox(
                       width: desktopPanelWidth(size.width),
                       child: panel,

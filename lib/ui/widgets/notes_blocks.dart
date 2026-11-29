@@ -71,7 +71,7 @@ class NotesBlockView extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
           decoration: BoxDecoration(
             color: scheme.surfaceContainerHighest.withValues(alpha: 0.55),
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(2),
           ),
           // 代码不折行：面板最窄 240，硬折会把缩进切断，横滑更接近原样
           child: SingleChildScrollView(
@@ -130,9 +130,9 @@ TextStyle? _spanStyle(NotesSpan span, TextStyle base, ColorScheme scheme) {
       );
     case NotesSpanStyle.link:
       return TextStyle(
-        color: AppColors.accent,
+        color: AppColors.primary,
         decoration: TextDecoration.underline,
-        decorationColor: AppColors.accent.withValues(alpha: 0.45),
+        decorationColor: AppColors.primary.withValues(alpha: 0.45),
       );
   }
 }

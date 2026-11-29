@@ -75,7 +75,7 @@ class _ReminderListenerState extends State<ReminderListener> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Row(children: [
-          Icon(Icons.alarm, color: AppColors.accent),
+          Icon(Icons.alarm, color: AppColors.primary),
           const SizedBox(width: 8),
           const Text('该做这件事了'),
         ]),
@@ -129,7 +129,7 @@ class _ReminderListenerState extends State<ReminderListener> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Row(children: [
-          Icon(Icons.event_note_outlined, color: AppColors.accent),
+          Icon(Icons.event_note_outlined, color: AppColors.primary),
           const SizedBox(width: 8),
           const Text('到点了'),
         ]),
@@ -174,7 +174,7 @@ class _ReminderListenerState extends State<ReminderListener> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Row(children: [
-          Icon(Icons.edit_note_outlined, color: AppColors.accent),
+          Icon(Icons.edit_note_outlined, color: AppColors.primary),
           const SizedBox(width: 8),
           const Text('今天一句话'),
         ]),
@@ -212,7 +212,7 @@ class _ReminderListenerState extends State<ReminderListener> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Row(children: [
-          Icon(Icons.checklist_outlined, color: AppColors.accent),
+          Icon(Icons.checklist_outlined, color: AppColors.primary),
           const SizedBox(width: 8),
           const Text('收尾提醒'),
         ]),

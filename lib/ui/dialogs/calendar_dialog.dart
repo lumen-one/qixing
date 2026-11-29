@@ -265,7 +265,7 @@ class _DayList extends StatelessWidget {
                   child: ListTile(
                     dense: true,
                     leading:
-                        Icon(Icons.repeat, size: 18, color: AppColors.accent),
+                        Icon(Icons.repeat, size: 18, color: AppColors.primary),
                     title: Text(o.routine.title, maxLines: 1,
                         overflow: TextOverflow.ellipsis),
                     subtitle: Text(routineSubtitle(context, o.routine)),
@@ -415,14 +415,14 @@ class _TypeChip extends StatelessWidget {
       excludeSemantics: true,
       child: Material(
         color: color.withValues(alpha: 0.10),
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(2),
         child: InkWell(
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(2),
           onTap: onTap,
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 5),
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(2),
               border: Border.all(color: color.withValues(alpha: 0.40)),
             ),
             child: Text(

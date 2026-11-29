@@ -23,8 +23,8 @@ class OptionBar<T> extends StatelessWidget {
 
   final ValueChanged<T> onChanged;
 
-  /// 可选的小色点（主题预设用）：色点本身就是标识，光靠两个字认「墨蓝」和
-  /// 「梅紫」不如看一眼色。选中态给色点描白边——实心底就是当前强调色，撞上
+  /// 可选的小色点（主题预设用）：色点本身就是标识，光靠两个字认「靛蓝」和
+  /// 「青绿」不如看一眼色。选中态给色点描白边——实心底就是当前强调色，撞上
   /// 同色预设时只有白边能分开。
   final Color? Function(T value)? swatch;
 
@@ -110,13 +110,13 @@ class OptionBar<T> extends StatelessWidget {
       button: true,
       selected: on,
       child: Material(
-        color: on ? AppColors.accent : Colors.transparent,
+        color: on ? AppColors.primary : Colors.transparent,
         clipBehavior: Clip.antiAlias,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(2),
           side: BorderSide(
             color: on
-                ? AppColors.accent
+                ? AppColors.primary
                 : theme.colorScheme.outlineVariant.withValues(alpha: 0.9),
           ),
         ),

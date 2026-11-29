@@ -161,7 +161,7 @@ class _MainlineOverlayState extends State<MainlineOverlay> {
                 message: _page == 0 ? '翻到记录' : '翻回行为链',
                 child: InkWell(
                   onTap: _togglePage,
-                  borderRadius: BorderRadius.circular(6),
+                  borderRadius: BorderRadius.circular(2),
                   child: Padding(
                     padding:
                         const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
@@ -282,7 +282,7 @@ class _MainlineOverlayState extends State<MainlineOverlay> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Icon(Icons.route_outlined,
-                      size: 40, color: AppColors.accent.withValues(alpha: 0.7)),
+                      size: 40, color: AppColors.primary.withValues(alpha: 0.7)),
                   const SizedBox(height: 10),
                   Text('还没有主线', style: theme.textTheme.titleSmall),
                   const SizedBox(height: 4),
@@ -366,7 +366,7 @@ class _MainlineOverlayState extends State<MainlineOverlay> {
         const Divider(),
         InkWell(
           onTap: _showArchive,
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(2),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
             child: Row(
@@ -399,7 +399,7 @@ class _MainlineOverlayState extends State<MainlineOverlay> {
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       decoration: BoxDecoration(
         color: theme.colorScheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(2),
       ),
       child: Row(
         children: [
@@ -432,7 +432,7 @@ class _MainlineOverlayState extends State<MainlineOverlay> {
               Text(
                 m.progressText,
                 style: theme.textTheme.headlineSmall?.copyWith(
-                  color: AppColors.accent,
+                  color: AppColors.primary,
                   fontWeight: FontWeight.w800,
                   height: 1,
                 ),
@@ -452,7 +452,7 @@ class _MainlineOverlayState extends State<MainlineOverlay> {
               else if (m.isActive)
                 Text('可归档',
                     style: theme.textTheme.labelSmall
-                        ?.copyWith(color: AppColors.accent)),
+                        ?.copyWith(color: AppColors.primary)),
             ],
           ),
           const SizedBox(height: 6),
@@ -463,7 +463,7 @@ class _MainlineOverlayState extends State<MainlineOverlay> {
               minHeight: 4,
               backgroundColor:
                   theme.colorScheme.outlineVariant.withValues(alpha: 0.4),
-              color: AppColors.accent,
+              color: AppColors.primary,
             ),
           ),
         ],
@@ -709,7 +709,7 @@ class _MainlineOverlayState extends State<MainlineOverlay> {
                             : Icons.radio_button_unchecked,
                         size: 18,
                         color: done
-                            ? AppColors.accent
+                            ? AppColors.primary
                             : Theme.of(ctx).colorScheme.onSurfaceVariant,
                       ),
                       const SizedBox(width: 8),
@@ -896,8 +896,8 @@ class _MainlineOverlayState extends State<MainlineOverlay> {
       decoration: BoxDecoration(
         color: abandoned
             ? theme.colorScheme.surfaceContainerHighest
-            : AppColors.accent.withValues(alpha: 0.14),
-        borderRadius: BorderRadius.circular(999),
+            : AppColors.primary.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(2),
       ),
       child: Text(
         m.archiveLabel,
@@ -905,7 +905,7 @@ class _MainlineOverlayState extends State<MainlineOverlay> {
           fontSize: 10.5,
           color: abandoned
               ? theme.colorScheme.onSurfaceVariant
-              : AppColors.accent,
+              : AppColors.primary,
         ),
       ),
     );
@@ -979,7 +979,7 @@ class _StepRow extends StatelessWidget {
                     isNext: isNext,
                     first: first,
                     last: last,
-                    accent: AppColors.accent,
+                    accent: AppColors.primary,
                     line: theme.colorScheme.outlineVariant,
                     surface: theme.scaffoldBackgroundColor,
                   ),
@@ -989,7 +989,7 @@ class _StepRow extends StatelessWidget {
             Expanded(
               child: InkWell(
                 onTap: readOnly ? null : onOpen,
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(2),
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(0, 8, 8, 8),
                   child: Column(

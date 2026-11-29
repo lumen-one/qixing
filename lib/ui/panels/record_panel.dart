@@ -149,7 +149,7 @@ class _RecordPanelState extends State<RecordPanel> {
                 onTap: _rangePick != null
                     ? null
                     : () => setState(() => _monthView = !_monthView),
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(2),
                 child: Padding(
                   padding:
                       const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
@@ -210,14 +210,14 @@ class _RecordPanelState extends State<RecordPanel> {
   /// 等着"在日历上重新拖一次"的那一行。横幅本身就是当前模式的全部提示：
   /// 日历照旧画着色带，拖选高亮照旧跟手，用户不用学第二套手势。
   Widget _rangePickBanner(ThemeData theme) {
-    final accent = AppColors.accent;
+    final accent = AppColors.primary;
     return Container(
       height: 28,
       margin: const EdgeInsets.fromLTRB(8, 0, 8, 2),
       padding: const EdgeInsets.only(left: 8, right: 2),
       decoration: BoxDecoration(
         color: accent.withValues(alpha: 0.10),
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(2),
       ),
       child: Row(
         children: [
@@ -430,8 +430,8 @@ class _RecordPanelState extends State<RecordPanel> {
             height: layout.dateH - 4,
             child: DecoratedBox(
               decoration: BoxDecoration(
-                color: AppColors.accent.withValues(alpha: 0.22),
-                borderRadius: BorderRadius.circular(999),
+                color: AppColors.primary.withValues(alpha: 0.22),
+                borderRadius: BorderRadius.circular(2),
               ),
             ),
           ));
@@ -458,9 +458,9 @@ class _RecordPanelState extends State<RecordPanel> {
             decoration: BoxDecoration(
               shape: BoxShape.circle,
               color: selected
-                  ? AppColors.accent
+                  ? AppColors.primary
                   : isToday
-                      ? AppColors.accent.withValues(alpha: 0.16)
+                      ? AppColors.primary.withValues(alpha: 0.16)
                       : null,
             ),
             child: Text(
@@ -580,7 +580,7 @@ class _RecordPanelState extends State<RecordPanel> {
     final muted = theme.colorScheme.onSurfaceVariant;
     return InkWell(
       onTap: () => _promptMonthNote(year, month),
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: BorderRadius.circular(2),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 9),
         child: Row(
@@ -596,7 +596,7 @@ class _RecordPanelState extends State<RecordPanel> {
                         child: DecoratedBox(
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
-                            color: AppColors.accent.withValues(alpha: 0.85),
+                            color: AppColors.primary.withValues(alpha: 0.85),
                           ),
                         ),
                       ),
@@ -609,7 +609,7 @@ class _RecordPanelState extends State<RecordPanel> {
                 '$month 月',
                 style: theme.textTheme.bodySmall?.copyWith(
                   fontWeight: isNow || written ? FontWeight.w600 : null,
-                  color: isNow ? AppColors.accent : null,
+                  color: isNow ? AppColors.primary : null,
                 ),
               ),
             ),
@@ -691,9 +691,9 @@ class _RecordPanelState extends State<RecordPanel> {
       child: InkWell(
         // 重圈时下面这摞卡不接点击：这时候点开另一段，两个对话框会抢同一圈日期。
         onTap: _rangePick != null ? null : () => _promptEditLog(log),
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(2),
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(2),
           child: Container(
             color: highlighted
                 ? color.withValues(alpha: 0.14)

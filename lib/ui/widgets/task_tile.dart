@@ -118,18 +118,18 @@ class TaskTile extends StatelessWidget {
     return Card(
       margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
       color: selected
-          ? AppColors.accent.withValues(alpha: 0.10)
+          ? AppColors.primary.withValues(alpha: 0.10)
           : dimmed
               ? theme.cardTheme.color?.withValues(alpha: 0.55)
               : null,
       shape: highlight
           ? RoundedRectangleBorder(
-              side: BorderSide(color: AppColors.accent, width: 1.6),
-              borderRadius: BorderRadius.circular(14),
+              side: BorderSide(color: AppColors.primary, width: 1.6),
+              borderRadius: BorderRadius.circular(2),
             )
           : null,
       child: InkWell(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(2),
         onTap: onTap,
         onLongPress: onLongPress,
         child: Padding(
@@ -282,10 +282,10 @@ class _SelectMark extends StatelessWidget {
       height: 22,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: selected ? AppColors.accent : Colors.transparent,
+        color: selected ? AppColors.primary : Colors.transparent,
         border: Border.all(
           color: selected
-              ? AppColors.accent
+              ? AppColors.primary
               : theme.colorScheme.outlineVariant,
           width: 1.6,
         ),
@@ -323,7 +323,7 @@ class _Badge extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.14),
-        borderRadius: BorderRadius.circular(999),
+        borderRadius: BorderRadius.circular(2),
       ),
       child: Text(label, style: TextStyle(color: color, fontSize: 11.5)),
     );

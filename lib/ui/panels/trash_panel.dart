@@ -144,7 +144,7 @@ class TrashOverlay extends StatelessWidget {
               tooltip: '恢复',
               padding: EdgeInsets.zero,
               iconSize: 18,
-              icon: Icon(Icons.restore, color: AppColors.accent),
+              icon: Icon(Icons.restore, color: AppColors.primary),
               onPressed: () => _restore(context, task.title, task.id),
             ),
           ),

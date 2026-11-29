@@ -69,21 +69,22 @@ void main() {
       expect(AppColors.darkSurface, const Color(0xFF1E1B18));
     });
 
-    test('深色：AppBar 与 scaffold 同底、弹窗用卡色', () {
+    test('深色：弹窗 / sheet 用卡色，AppBar 是主色且不染种子', () {
       final t = buildAppTheme(Brightness.dark);
-      expect(t.appBarTheme.backgroundColor, AppColors.darkSurface);
+      expect(t.appBarTheme.backgroundColor, AppThemePreset.orange.primary);
+      expect(t.appBarTheme.surfaceTintColor, Colors.transparent);
       expect(t.dialogTheme.backgroundColor, AppColors.darkCard);
       expect(t.bottomSheetTheme.backgroundColor, AppColors.darkCard);
     });
 
-    test('强调色种子决定 filledButton 底色（预设正交于明暗）', () {
+    test('主色决定 filledButton 底色（预设正交于明暗）', () {
       // backgroundColor 在这个 Flutter 版本是 WidgetStateMapper，取 any 态的值。
       Color? btnBg(ThemeData t) => t.filledButtonTheme.style?.backgroundColor
           ?.resolve(const <WidgetState>{});
-      final light = buildAppTheme(Brightness.light, preset: AppThemePreset.ink);
-      final dark = buildAppTheme(Brightness.dark, preset: AppThemePreset.ink);
-      expect(btnBg(light), AppThemePreset.ink.seed);
-      expect(btnBg(dark), AppThemePreset.ink.seed);
+      final light = buildAppTheme(Brightness.light, preset: AppThemePreset.indigo);
+      final dark = buildAppTheme(Brightness.dark, preset: AppThemePreset.indigo);
+      expect(btnBg(light), AppThemePreset.indigo.primary);
+      expect(btnBg(dark), AppThemePreset.indigo.primary);
     });
   });
 
@@ -103,21 +104,22 @@ void main() {
           expect(dots.start, isNot(dots.done), reason: '$tag 开始与完成撞色');
           expect(dots.deadline, isNot(dots.done), reason: '$tag 截止与完成撞色');
           // 点色是独立色板：种子受"按钮托白字"的对比约束，拿来当点会丢掉明度梯度。
-          expect(dots.start, isNot(preset.seed), reason: '$tag 开始色取了种子');
-          expect(dots.deadline, isNot(preset.seed), reason: '$tag 截止色取了种子');
+          expect(dots.start, isNot(preset.primary), reason: '$tag 开始色取了种子');
+          expect(dots.deadline, isNot(preset.primary), reason: '$tag 截止色取了种子');
         }
       }
       expect(AppThemePreset.orange.dotsFor(Brightness.light).done,
           CalendarDotColors.doneLight);
-      expect(AppThemePreset.plum.dotsFor(Brightness.dark).done,
+      expect(AppThemePreset.indigo.dotsFor(Brightness.dark).done,
           CalendarDotColors.doneDark);
     });
 
     test('切预设时日历点色板跟着换', () {
       addTearDown(() => AppColors.applyPreset(AppThemePreset.orange));
-      AppColors.applyPreset(AppThemePreset.moss);
-      expect(AppColors.accent, AppThemePreset.moss.seed);
-      expect(AppColors.preset, AppThemePreset.moss);
+      AppColors.applyPreset(AppThemePreset.teal);
+      expect(AppColors.primary, AppThemePreset.teal.primary);
+      expect(AppColors.accent, AppThemePreset.teal.accent);
+      expect(AppColors.preset, AppThemePreset.teal);
     });
 
     test('时间徽标橙不随明暗变（暗底对比度已达标）', () {

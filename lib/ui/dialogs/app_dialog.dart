@@ -29,7 +29,7 @@ class AppDialog extends StatelessWidget {
 
     return Dialog(
       backgroundColor: theme.cardTheme.color,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(2)),
       // 默认两侧各留 40dp：窄栏里会把卡片压到 160dp，月历七列每格只剩 22dp。
       // 窄容器收到 16dp，宽屏保持 40dp。
       insetPadding: EdgeInsets.symmetric(

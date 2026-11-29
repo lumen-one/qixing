@@ -235,7 +235,7 @@ class SelectionBar extends StatelessWidget {
       color: theme.cardTheme.color ?? theme.colorScheme.surface,
       elevation: 6,
       shadowColor: Colors.black26,
-      borderRadius: BorderRadius.circular(999),
+      borderRadius: BorderRadius.circular(2),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
         child: Row(
@@ -253,7 +253,7 @@ class SelectionBar extends StatelessWidget {
             _ActionPill(
               icon: Icons.check,
               label: '${completable.length}',
-              color: AppColors.accent,
+              color: AppColors.primary,
               onTap: completable.isEmpty
                   ? null
                   : () => _complete(context, completable),
@@ -327,12 +327,12 @@ class _ActionPill extends StatelessWidget {
       opacity: enabled ? 1 : 0.35,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(999),
+        borderRadius: BorderRadius.circular(2),
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
           decoration: BoxDecoration(
             color: color.withValues(alpha: 0.12),
-            borderRadius: BorderRadius.circular(999),
+            borderRadius: BorderRadius.circular(2),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,

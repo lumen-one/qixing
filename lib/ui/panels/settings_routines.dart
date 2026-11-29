@@ -107,13 +107,13 @@ class _SettingsRoutinesSectionState extends State<SettingsRoutinesSection> {
       margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
       decoration: highlighted
           ? BoxDecoration(
-              color: AppColors.accent.withValues(alpha: 0.10),
-              borderRadius: BorderRadius.circular(12),
+              color: AppColors.primary.withValues(alpha: 0.10),
+              borderRadius: BorderRadius.circular(2),
             )
           : null,
       child: ListTile(
         leading: Icon(Icons.repeat,
-            color: r.enabled ? AppColors.accent : Colors.blueGrey),
+            color: r.enabled ? AppColors.primary : Colors.blueGrey),
         title: Text(r.title,
             style: TextStyle(
                 color: r.enabled ? null : Theme.of(context).disabledColor)),

@@ -132,7 +132,7 @@ class _TimePickerSheetState extends State<_TimePickerSheet> {
                             decoration: BoxDecoration(
                               color: theme.colorScheme.surfaceContainerHighest
                                   .withValues(alpha: 0.6),
-                              borderRadius: BorderRadius.circular(8),
+                              borderRadius: BorderRadius.circular(2),
                             ),
                           ),
                         ),

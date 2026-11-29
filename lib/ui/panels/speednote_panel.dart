@@ -393,7 +393,7 @@ class _SpeedNoteOverlayState extends State<SpeedNoteOverlay> {
         enabled: enabled,
         leading: Icon(icon,
             color: enabled
-                ? AppColors.accent
+                ? AppColors.primary
                 : Theme.of(ctx).disabledColor),
         title: Text(label),
         onTap: enabled ? () => Navigator.of(ctx).pop(value) : null,
@@ -500,7 +500,7 @@ class _SpeedNoteOverlayState extends State<SpeedNoteOverlay> {
                   minimumSize: const Size(30, 30),
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(8),
+                    borderRadius: BorderRadius.circular(2),
                     side: BorderSide(color: scheme.outlineVariant),
                   ),
                 ),
@@ -526,7 +526,7 @@ class _SpeedNoteOverlayState extends State<SpeedNoteOverlay> {
                 color: active
                     ? scheme.surfaceContainerHighest
                     : Colors.transparent,
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(2),
                 border: Border.all(
                   color: active
                       ? Colors.transparent
@@ -602,7 +602,7 @@ class _SpeedNoteOverlayState extends State<SpeedNoteOverlay> {
                 overflow: TextOverflow.ellipsis,
                 style: theme.textTheme.labelSmall?.copyWith(
                   color: active
-                      ? AppColors.accent
+                      ? AppColors.primary
                       : (h.level > 1
                           ? scheme.onSurfaceVariant.withValues(alpha: 0.8)
                           : scheme.onSurfaceVariant),
@@ -760,9 +760,9 @@ class _SpeedNoteOverlayState extends State<SpeedNoteOverlay> {
       key: _headingKeys.putIfAbsent(h.line, () => GlobalKey()),
       decoration: BoxDecoration(
         color: flashing
-            ? AppColors.accent.withValues(alpha: 0.10)
+            ? AppColors.primary.withValues(alpha: 0.10)
             : Colors.transparent,
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: BorderRadius.circular(2),
       ),
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,

@@ -150,7 +150,7 @@ class _BranchPickSheetState extends State<BranchPickSheet> {
   }
 
   Widget _newRow(ThemeData theme) => ListTile(
-        leading: Icon(Icons.create_new_folder_outlined, color: AppColors.accent),
+        leading: Icon(Icons.create_new_folder_outlined, color: AppColors.primary),
         title: const Text('新建一条支线…'),
         onTap: () {
           setState(() {

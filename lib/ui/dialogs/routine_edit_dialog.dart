@@ -217,4 +217,4 @@ String routineSubtitle(BuildContext context, Routine r) {
 }
 
 /// 规则行的强调色（预设切换后仍可读）。
-Color routineAccent() => AppColors.accent;
+Color routineAccent() => AppColors.primary;

@@ -1,38 +1,60 @@
 import 'package:flutter/material.dart';
 
-/// 视觉规范（ui-interaction.md §8）：橙做强调色 + 中性底（纸白/深灰双模式）。
-/// 橙只给关键元素：编号、确认键、"今日会响"徽标、裕度告急、逾期标记。
+/// 视觉规范（ui-interaction.md §8）：**2014 年那版 Material Design**
+/// （[决议](docs/decisions/2026-11-29-material-design-1.md)）——数字纸、
+/// 分层阴影、印刷式排版。
 ///
-/// 主题预设（§9 第 7 条，v1.5 落地）：预设只换**强调色种子**与中性底，
-/// 语义色（逾期橙红、时间徽标橙）保持不变——它们是状态语义，不是装饰。
-/// 组件大量使用 `AppColors.accent`（进程内当前强调色，由装配点按设置
-/// 在启动与切换时调用 [AppColors.applyPreset]），切换后整体重建即可生效。
+/// 与原来那套 M3 写法的差别只有三条，但每条都影响全局：
+///
+/// 1. **配色是三元组，不是种子**。`ColorScheme.fromSeed` 算出来的主色只用一次
+///    （取它那套 surface 角色的缺省值），其余角色全部手工填：`primary` 管面板头
+///    与主结构、`accent`（亮色 A200）只管 FAB 与选中态、`surface` 是纸、`onSurface`
+///    是墨。种子算出的主色偏浅，托白字发虚——这是原来最难看的一处。
+/// 2. **几何回到 2dp**。卡片 / 按钮 / 输入框 / 对话框一律 2dp 圆角，圆形元素保持
+///    全圆。层级只由阴影表达：`surfaceTint` 全透明，M3 的染色层级在这个面板上
+///    只会把相邻面积糊成一片。
+/// 3. **排版是固定六档**：caption 12 / body2 13 / body1 14 / subhead 16 / title 20 /
+///    display 34。原来 10.5–13px 的混排折叠到这几档，行高按印刷品收紧。
+///
+/// 组件大量使用 [AppColors.primary]（进程内当前主色，由装配点按设置在启动与
+/// 切换时调用 [AppColors.applyPreset]），切换后整体重建即可生效。
 enum AppThemePreset {
-  orange('orange', '橙', Color(0xFFEF6C00),
-      startLight: Color(0xFFBE5A08),
-      startDark: Color(0xFFE46C09),
-      deadlineLight: Color(0xFF4C52CB),
-      deadlineDark: Color(0xFF9599F2)),
-  ink('ink', '墨蓝', Color(0xFF1E5AA8),
-      startLight: Color(0xFF2975D9),
-      startDark: Color(0xFF5290E0),
-      deadlineLight: Color(0xFFAE325B),
-      deadlineDark: Color(0xFFEF7CA3)),
-  moss('moss', '苔绿', Color(0xFF2E7D50),
-      startLight: Color(0xFF2D8654),
-      startDark: Color(0xFF35A164),
-      deadlineLight: Color(0xFF9D30A4),
-      deadlineDark: Color(0xFFE674EE)),
-  plum('plum', '梅紫', Color(0xFF8E3B7A),
-      startLight: Color(0xFFBB4CA0),
-      startDark: Color(0xFFC970B2),
-      deadlineLight: Color(0xFF1F6C59),
-      deadlineDark: Color(0xFF16B68E));
+  /// 靛蓝 500 + 粉 A200：Google 自家演示里用得最多的一组。
+  indigo('indigo', '靛蓝',
+      primary: Color(0xFF3F51B5),
+      primaryDark: Color(0xFF303F9F),
+      accent: Color(0xFFFF4081),
+      startLight: Color(0xFF5C6BC0),
+      startDark: Color(0xFF7986CB),
+      deadlineLight: Color(0xFFC2185B),
+      deadlineDark: Color(0xFFF06292)),
+
+  /// 青绿 + 琥珀。500 级托不住白字（3.1:1），面板头取 700。
+  teal('teal', '青绿',
+      primary: Color(0xFF00796B),
+      primaryDark: Color(0xFF00695C),
+      accent: Color(0xFFFFD740),
+      startLight: Color(0xFF00897B),
+      startDark: Color(0xFF4DB6AC),
+      deadlineLight: Color(0xFFEF6C00),
+      deadlineDark: Color(0xFFFFB74D)),
+
+  /// 深橙 + 蓝 A200。保品牌橙：Orange 800 托白字 4.6:1，是橙系里最浅的合格档。
+  orange('orange', '深橙',
+      primary: Color(0xFFEF6C00),
+      primaryDark: Color(0xFFE65100),
+      accent: Color(0xFF448AFF),
+      startLight: Color(0xFFE65100),
+      startDark: Color(0xFFFFB74D),
+      deadlineLight: Color(0xFF3949AB),
+      deadlineDark: Color(0xFF7986CB));
 
   const AppThemePreset(
     this.id,
-    this.label,
-    this.seed, {
+    this.label, {
+    required this.primary,
+    required this.primaryDark,
+    required this.accent,
     required this.startLight,
     required this.startDark,
     required this.deadlineLight,
@@ -41,7 +63,16 @@ enum AppThemePreset {
 
   final String id;
   final String label;
-  final Color seed;
+
+  /// 主色（500 级，橙这套是 800）：面板头、按钮、编号、选中高亮。
+  final Color primary;
+
+  /// 主色的深档（700 级）：按下态、状态栏。
+  final Color primaryDark;
+
+  /// 强调色（A200）：**只给 FAB 与选中态**。压在纸上做正文太刺眼，
+  /// 正文式的强调一律用 [primary]。
+  final Color accent;
 
   /// 日历格子里的开始色（浅色底 / 深色底）。见 [CalendarDotColors]。
   final Color startLight;
@@ -73,7 +104,7 @@ enum AppThemePreset {
 
 /// 明暗模式（§8）：**跟随系统（默认）/ 浅色 / 深黑**，一组三选一。
 ///
-/// 与 [AppThemePreset] 正交：预设换**强调色种子**，明暗换**中性底与明度**。
+/// 与 [AppThemePreset] 正交：预设换**主色与强调色**，明暗换**中性底与明度**。
 /// 设置里存 id（`settings.json` 的 `theme_mode`），枚举与 [themeMode] 映射
 /// 都在这里——application 层只看见字符串，同 [AppThemePreset] 的模式。
 enum AppThemeMode {
@@ -100,14 +131,14 @@ enum AppThemeMode {
 }
 
 class AppColors {
-  /// 当前强调色（主题预设的种子）；默认橙。
-  static Color accent = AppThemePreset.orange.seed;
+  /// 当前主色（主题预设的 primary）；默认深橙。
+  static Color primary = AppThemePreset.orange.primary;
+
+  /// 当前强调色（A200）：只给 FAB 与选中态。
+  static Color accent = AppThemePreset.orange.accent;
 
   /// 当前预设：日历的点色板要从它取（[AppThemePreset.dotsFor]）。
   static AppThemePreset preset = AppThemePreset.orange;
-
-  /// 主橙（默认强调色的别名，历史代码与语义色参照用）。
-  static const Color orange = Color(0xFFEF6C00);
 
   /// 逾期橙红（比主橙更红）——状态语义，不随预设变化。
   static const Color overdue = Color(0xFFD84315);
@@ -125,18 +156,38 @@ class AppColors {
   /// 列表行右端那一签不走这颗色，它取日历点色板（§8：那颗要跟着预设换）。
   static const Color timeBadge = Color(0xFFF57C00);
 
-  /// 纸白底。
+  /// 纸白底（浅色）。
   static const Color paper = Color(0xFFFAF7F2);
 
-  /// 深灰底。
+  /// 卡（浅色）：MD1 的白卡，压在纸上一档。
+  static const Color cardLight = Color(0xFFFFFFFF);
+
+  /// 深灰底（暖深褐）。
   static const Color darkSurface = Color(0xFF1E1B18);
 
   static const Color darkCard = Color(0xFF2A2622);
 
+  /// 墨色：MD1 的正文色是 87% 黑，这里换成暖调的两个值。
+  static const Color inkLight = Color(0xFF221F1C);
+  static const Color inkDark = Color(0xFFF2EDE6);
+
+  /// 二级文字（MD1 的 secondary text 54% 等效），与纸同族。
+  static const Color mutedLight = Color(0xFF6F675E);
+  static const Color mutedDark = Color(0xFFB5ABA0);
+
+  /// 分隔线。
+  static const Color lineLight = Color(0xFFE3DCD2);
+  static const Color lineDark = Color(0xFF3B3630);
+
+  /// 错误红（浅色取 Red 800：托白字 5.9:1）。
+  static const Color errorLight = Color(0xFFC62828);
+  static const Color errorDark = Color(0xFFEF9A9A);
+
   /// 应用主题预设（装配点在启动与设置变更时调用）。
   static void applyPreset(AppThemePreset preset) {
     AppColors.preset = preset;
-    accent = preset.seed;
+    primary = preset.primary;
+    accent = preset.accent;
   }
 }
 
@@ -147,8 +198,8 @@ class AppColors {
 /// 是给灰度截图和色弱视角留的：只靠两个色相分类型时（比如橙与蓝），这两点在灰度里只差
 /// 1.5:1，等于同一个亮度。
 ///
-/// 色值写死在 [AppThemePreset] 上而不是从种子算：种子是给按钮托白字用的，明度受文本对比
-/// 约束；点要的是 4dp 下三档可辨。两者需求不同，硬绑在一起就有一头要妥协。
+/// 色值写死在 [AppThemePreset] 上而不是从 primary 算：主色是给按钮托白字用的，明度受
+/// 文本对比约束；点要的是 4dp 下三档可辨。两者需求不同，硬绑在一起就有一头要妥协。
 class CalendarDotColors {
   /// 开始型（含例行实例）：这天有事开始。
   final Color start;
@@ -173,7 +224,7 @@ class CalendarDotColors {
 
 /// 主线记录页的四色轮（`docs/decisions/2026-11-07-mainline-record-decoupled.md`）。
 ///
-/// 四个色相从强调色种子起每 90° 取一个，**同一明度、同一饱和度**——段与段之间没有等级，
+/// 四个色相从主色起每 90° 取一个，**同一明度、同一饱和度**——段与段之间没有等级，
 /// 谁深谁浅都会被读成"重要 / 次要"。色相整圈均分也让它离语义色（逾期橙红、完成暖灰）
 /// 足够远：那两颗是状态，这四个只是标签。换主题整套跟着转，不会出现"日历是一套色系、
 /// 按钮是另一套"。
@@ -182,7 +233,7 @@ class MainlineBandColors {
 
   static List<Color> of(Brightness brightness, AppThemePreset preset) {
     final dark = brightness == Brightness.dark;
-    final base = HSLColor.fromColor(preset.seed);
+    final base = HSLColor.fromColor(preset.primary);
     return [
       for (var i = 0; i < count; i++)
         HSLColor.fromAHSL(
@@ -203,62 +254,325 @@ class MainlineBandColors {
       brightness == Brightness.dark ? 0.58 : 0.52;
 }
 
+/// MD1 的六档排版。列表正文 body2，行说明 caption，页名 subhead，大数字 display。
+///
+/// 只改字号 / 字重 / 行高，不换字体：中文字体的包体代价（思源黑体两个字重 3–5MB）
+/// 换不来这一处观感，拉丁字母与数字本来就会落到系统自带的 Roboto / Segoe UI。
+TextTheme _typography(TextTheme t) => t.copyWith(
+      displayLarge: t.displayLarge?.copyWith(fontSize: 45, height: 1.12),
+      displayMedium: t.displayMedium?.copyWith(fontSize: 40, height: 1.14),
+      displaySmall:
+          t.displaySmall?.copyWith(fontSize: 34, height: 1.18, letterSpacing: 0),
+      headlineLarge:
+          t.headlineLarge?.copyWith(fontSize: 28, height: 1.2, letterSpacing: 0),
+      headlineMedium:
+          t.headlineMedium?.copyWith(fontSize: 24, height: 1.24, letterSpacing: 0),
+      headlineSmall:
+          t.headlineSmall?.copyWith(fontSize: 20, height: 1.25, letterSpacing: 0),
+      titleLarge: t.titleLarge?.copyWith(
+          fontSize: 20,
+          height: 1.25,
+          fontWeight: FontWeight.w500,
+          letterSpacing: 0),
+      titleMedium: t.titleMedium?.copyWith(
+          fontSize: 16,
+          height: 1.3,
+          fontWeight: FontWeight.w500,
+          letterSpacing: 0),
+      titleSmall: t.titleSmall?.copyWith(
+          fontSize: 14,
+          height: 1.35,
+          fontWeight: FontWeight.w500,
+          letterSpacing: 0),
+      bodyLarge:
+          t.bodyLarge?.copyWith(fontSize: 14, height: 1.45, letterSpacing: 0),
+      bodyMedium:
+          t.bodyMedium?.copyWith(fontSize: 13, height: 1.45, letterSpacing: 0),
+      bodySmall:
+          t.bodySmall?.copyWith(fontSize: 12, height: 1.4, letterSpacing: 0),
+      labelLarge: t.labelLarge?.copyWith(
+          fontSize: 14,
+          height: 1.3,
+          fontWeight: FontWeight.w500,
+          letterSpacing: 0.3),
+      labelMedium: t.labelMedium?.copyWith(
+          fontSize: 12,
+          height: 1.3,
+          fontWeight: FontWeight.w500,
+          letterSpacing: 0.2),
+      labelSmall: t.labelSmall?.copyWith(
+          fontSize: 12,
+          height: 1.3,
+          fontWeight: FontWeight.w400,
+          letterSpacing: 0.1),
+    );
+
 ThemeData buildAppTheme(Brightness brightness,
     {AppThemePreset preset = AppThemePreset.orange}) {
+  final dark = brightness == Brightness.dark;
+  final surface = dark ? AppColors.darkSurface : AppColors.paper;
+  final card = dark ? AppColors.darkCard : AppColors.cardLight;
+  final ink = dark ? AppColors.inkDark : AppColors.inkLight;
+  final muted = dark ? AppColors.mutedDark : AppColors.mutedLight;
+  final line = dark ? AppColors.lineDark : AppColors.lineLight;
+
+  /// MD1 的强调色全是 A200 那种亮色，上面压深字才是原味（Material 色卡对 A200 标的就是
+  /// black 87%）。用白字的话对比度不到 2:1。
+  const onAccent = Color(0xFF1A1A1A);
+
+  /// 先让 fromSeed 铺满那些我们不关心的角色（surfaceContainer 全家、tonal 变体），
+  /// 再把在意的逐个压掉。手写 `ColorScheme(...)` 要填几十个必填字段，不值得。
   final scheme = ColorScheme.fromSeed(
-    seedColor: preset.seed,
+    seedColor: preset.primary,
     brightness: brightness,
+  ).copyWith(
+    primary: preset.primary,
+    onPrimary: Colors.white,
+    primaryContainer:
+        Color.alphaBlend(preset.primary.withValues(alpha: dark ? 0.28 : 0.10),
+            surface),
+    onPrimaryContainer: dark ? Colors.white : preset.primaryDark,
+    secondary: preset.accent,
+    onSecondary: onAccent,
+    secondaryContainer:
+        Color.alphaBlend(preset.accent.withValues(alpha: dark ? 0.24 : 0.14),
+            surface),
+    onSecondaryContainer: dark ? Colors.white : const Color(0xFF3A332C),
+    tertiary: preset.primaryDark,
+    onTertiary: Colors.white,
+    surface: surface,
+    onSurface: ink,
+    onSurfaceVariant: muted,
+    // M3 用 tint 表示高度，MD1 用阴影。留着 tint 会把每张白卡染成主色。
+    surfaceTint: Colors.transparent,
+    surfaceContainerLowest: card,
+    surfaceContainerLow: card,
+    surfaceContainer: card,
+    surfaceContainerHigh: card,
+    surfaceContainerHighest: card,
+    outline: dark ? const Color(0xFF5A5248) : const Color(0xFFCFC5B8),
+    outlineVariant: line,
+    shadow: Colors.black,
+    scrim: Colors.black,
+    error: dark ? AppColors.errorDark : AppColors.errorLight,
+    onError: dark ? const Color(0xFF3A0A0A) : Colors.white,
+    inverseSurface: dark ? AppColors.paper : AppColors.darkSurface,
+    onInverseSurface: dark ? AppColors.inkLight : AppColors.inkDark,
+    inversePrimary: preset.primaryDark,
   );
-  final isDark = brightness == Brightness.dark;
-  final base = ThemeData(useMaterial3: true, colorScheme: scheme);
+
+  const square = RoundedRectangleBorder(
+    borderRadius: BorderRadius.all(Radius.circular(2)),
+  );
+
+  final base = ThemeData(
+    useMaterial3: true,
+    colorScheme: scheme,
+    scaffoldBackgroundColor: surface,
+    canvasColor: surface,
+    dividerColor: line,
+    // MD1 的按下反馈是 bounded ink ripple；M3 默认的 InkSparkle 是 Android 12 的水波，
+    // 在纸上会散成一圈亮斑。
+    splashFactory: InkRipple.splashFactory,
+    splashColor: preset.primary.withValues(alpha: 0.12),
+    highlightColor: preset.primary.withValues(alpha: 0.06),
+    hoverColor: preset.primary.withValues(alpha: 0.04),
+    focusColor: preset.primary.withValues(alpha: 0.12),
+    visualDensity: VisualDensity.standard,
+  );
+
   return base.copyWith(
-    scaffoldBackgroundColor: isDark ? AppColors.darkSurface : AppColors.paper,
+    textTheme: _typography(base.textTheme),
+    primaryTextTheme: _typography(base.primaryTextTheme),
+    iconTheme: IconThemeData(color: muted, size: 20),
     cardTheme: CardThemeData(
-      elevation: 0,
-      color: isDark ? AppColors.darkCard : Colors.white,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      elevation: 2,
+      color: card,
+      shadowColor: Colors.black26,
+      surfaceTintColor: Colors.transparent,
       margin: EdgeInsets.zero,
+      shape: square,
     ),
-    dividerTheme: DividerThemeData(
-      color: scheme.outlineVariant.withValues(alpha: 0.5),
-      space: 1,
-      thickness: 1,
-    ),
+    dividerTheme: DividerThemeData(color: line, space: 1, thickness: 1),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
-        backgroundColor: preset.seed,
+        backgroundColor: preset.primary,
         foregroundColor: Colors.white,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        disabledBackgroundColor: line,
+        disabledForegroundColor: muted,
+        elevation: 2,
+        shadowColor: Colors.black38,
+        shape: square,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        textStyle: const TextStyle(
+            fontSize: 14, fontWeight: FontWeight.w500, letterSpacing: 0.3),
       ),
     ),
-    snackBarTheme: const SnackBarThemeData(behavior: SnackBarBehavior.floating),
-    // 暗色一致性（§8）：AppBar 与 scaffold 同底——M3 默认给 AppBar 一层
-    // surfaceTint，暗底下会染出种子色、和内容区分层；浅色保持现状不动。
-    appBarTheme: isDark
-        ? const AppBarTheme(
-            backgroundColor: AppColors.darkSurface,
-            surfaceTintColor: Colors.transparent,
-            elevation: 0,
-            scrolledUnderElevation: 0,
-          )
-        : null,
-    // 暗色：弹窗 / bottom sheet 用卡色（darkCard），与 Card 同一层——
-    // 默认的 surface 比卡还暗，对话框会"沉"进背景。
-    dialogTheme: isDark
-        ? const DialogThemeData(backgroundColor: AppColors.darkCard)
-        : null,
-    bottomSheetTheme: isDark
-        ? const BottomSheetThemeData(backgroundColor: AppColors.darkCard)
-        : null,
+    elevatedButtonTheme: ElevatedButtonThemeData(
+      style: ElevatedButton.styleFrom(
+        backgroundColor: preset.primary,
+        foregroundColor: Colors.white,
+        elevation: 2,
+        shadowColor: Colors.black38,
+        shape: square,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      ),
+    ),
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(
+        foregroundColor: preset.primary,
+        shape: square,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        textStyle: const TextStyle(
+            fontSize: 14, fontWeight: FontWeight.w500, letterSpacing: 0.3),
+      ),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        foregroundColor: preset.primary,
+        side: BorderSide(color: line),
+        shape: square,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      ),
+    ),
+    floatingActionButtonTheme: FloatingActionButtonThemeData(
+      backgroundColor: preset.accent,
+      foregroundColor: onAccent,
+      elevation: 6,
+      focusElevation: 6,
+      hoverElevation: 8,
+      highlightElevation: 12,
+      // MD1 的 FAB 是正圆，M3 是 16dp 的圆角方形。
+      shape: const CircleBorder(),
+    ),
+    appBarTheme: AppBarTheme(
+      backgroundColor: preset.primary,
+      foregroundColor: Colors.white,
+      surfaceTintColor: Colors.transparent,
+      elevation: 4,
+      scrolledUnderElevation: 4,
+      shadowColor: Colors.black38,
+      iconTheme: const IconThemeData(color: Colors.white, size: 20),
+      titleTextStyle: const TextStyle(
+          fontSize: 20, fontWeight: FontWeight.w500, color: Colors.white),
+    ),
+    dialogTheme: DialogThemeData(
+      backgroundColor: card,
+      surfaceTintColor: Colors.transparent,
+      elevation: 24,
+      shadowColor: Colors.black45,
+      shape: square,
+      titleTextStyle: TextStyle(
+          fontSize: 20, fontWeight: FontWeight.w500, color: ink),
+      contentTextStyle: TextStyle(fontSize: 14, height: 1.45, color: ink),
+    ),
+    bottomSheetTheme: BottomSheetThemeData(
+      backgroundColor: card,
+      surfaceTintColor: Colors.transparent,
+      modalBackgroundColor: card,
+      elevation: 16,
+      modalElevation: 16,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(2)),
+      ),
+      showDragHandle: false,
+    ),
+    snackBarTheme: SnackBarThemeData(
+      backgroundColor: const Color(0xFF323232),
+      contentTextStyle: const TextStyle(color: Colors.white, fontSize: 13),
+      actionTextColor: preset.accent,
+      behavior: SnackBarBehavior.floating,
+      elevation: 6,
+      shape: square,
+    ),
+    popupMenuTheme: PopupMenuThemeData(
+      color: card,
+      surfaceTintColor: Colors.transparent,
+      elevation: 8,
+      shape: square,
+      textStyle: TextStyle(fontSize: 14, color: ink),
+    ),
+    tooltipTheme: TooltipThemeData(
+      decoration: BoxDecoration(
+        color: dark ? const Color(0xFF3B3630) : const Color(0xFF4A443D),
+        borderRadius: BorderRadius.circular(2),
+      ),
+      textStyle: const TextStyle(color: Colors.white, fontSize: 12),
+    ),
+    inputDecorationTheme: InputDecorationTheme(
+      isDense: true,
+      labelStyle: TextStyle(color: muted),
+      floatingLabelStyle: TextStyle(color: preset.primary),
+      hintStyle: TextStyle(color: muted.withValues(alpha: 0.7)),
+      helperStyle: TextStyle(color: muted, fontSize: 12),
+      errorStyle: TextStyle(color: scheme.error, fontSize: 12),
+      border: UnderlineInputBorder(borderSide: BorderSide(color: line)),
+      enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: line)),
+      focusedBorder: UnderlineInputBorder(
+          borderSide: BorderSide(color: preset.primary, width: 2)),
+      errorBorder: UnderlineInputBorder(
+          borderSide: BorderSide(color: scheme.error)),
+      focusedErrorBorder: UnderlineInputBorder(
+          borderSide: BorderSide(color: scheme.error, width: 2)),
+      contentPadding: const EdgeInsets.symmetric(vertical: 8, horizontal: 2),
+    ),
+    listTileTheme: ListTileThemeData(
+      textColor: ink,
+      iconColor: muted,
+      selectedColor: preset.primary,
+      shape: square,
+    ),
+    checkboxTheme: CheckboxThemeData(
+      fillColor: WidgetStateProperty.resolveWith((states) =>
+          states.contains(WidgetState.selected)
+              ? preset.primary
+              : Colors.transparent),
+      checkColor: const WidgetStatePropertyAll(Colors.white),
+      side: BorderSide(color: muted, width: 2),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.all(Radius.circular(2)),
+      ),
+    ),
+    switchTheme: SwitchThemeData(
+      thumbColor: WidgetStateProperty.resolveWith((states) =>
+          states.contains(WidgetState.selected) ? preset.accent : null),
+      trackColor: WidgetStateProperty.resolveWith((states) =>
+          states.contains(WidgetState.selected)
+              ? Color.alphaBlend(
+                  preset.accent.withValues(alpha: 0.55), surface)
+              : line),
+    ),
+    progressIndicatorTheme: ProgressIndicatorThemeData(color: preset.primary),
+    textSelectionTheme: TextSelectionThemeData(
+      cursorColor: preset.primary,
+      selectionColor: preset.primary.withValues(alpha: 0.24),
+      selectionHandleColor: preset.primary,
+    ),
+    scrollbarTheme: ScrollbarThemeData(
+      thickness: const WidgetStatePropertyAll(3),
+      radius: const Radius.circular(1),
+      thumbColor: WidgetStatePropertyAll(muted.withValues(alpha: 0.45)),
+    ),
+    // Android Lollipop 的 activity 过渡就是"淡入 + 从下方推上来"，
+    // 也就是 Flutter 的 FadeUpwardsPageTransitionsBuilder。M3 默认的 Zoom 是 2018 年那套。
+    pageTransitionsTheme: const PageTransitionsTheme(
+      builders: {
+        TargetPlatform.android: FadeUpwardsPageTransitionsBuilder(),
+        TargetPlatform.windows: FadeUpwardsPageTransitionsBuilder(),
+        TargetPlatform.linux: FadeUpwardsPageTransitionsBuilder(),
+        TargetPlatform.macOS: FadeUpwardsPageTransitionsBuilder(),
+        TargetPlatform.iOS: FadeUpwardsPageTransitionsBuilder(),
+      },
+    ),
   );
 }
 
-/// 编号样式：大而醒目（强调色），今日清单的主视觉锚点。
+/// 编号样式：大而醒目（主色），今日清单的主视觉锚点。
 TextStyle numberStyle(TextTheme t) =>
     (t.titleLarge ?? const TextStyle()).copyWith(
-      color: AppColors.accent,
-      fontWeight: FontWeight.w800,
-      fontSize: 18,
+      color: AppColors.primary,
+      fontWeight: FontWeight.w700,
+      fontSize: 20,
     );
 
 /// 一次性淡入 + 轻微上移：空态、刚浮出来的按钮块用它。

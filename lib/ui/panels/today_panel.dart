@@ -91,7 +91,7 @@ class TodayPanel extends StatelessWidget {
         // ⓿ 挂起组：长期任务"正在做"（v0.17，决议 47）：无编号、置于本页最顶
         // （逾期组之上），组内可上下拖动调序；三档调度模式下都在。
         if (view.inProgress.isNotEmpty) ...[
-          _GroupHeader('挂起进行', color: AppColors.accent),
+          _GroupHeader('挂起进行', color: AppColors.primary),
           ReorderableListView(
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
@@ -149,7 +149,7 @@ class TodayPanel extends StatelessWidget {
         ],
         // ③ 截止型组：插队件（栈式压顶）+ 调度序；拖把手插队
         if (combined.isNotEmpty)
-          _GroupHeader('截止型', color: AppColors.accent),
+          _GroupHeader('截止型', color: AppColors.primary),
         ReorderableListView(
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
@@ -550,14 +550,14 @@ class _DailyNoteRowState extends State<_DailyNoteRow>
     return Padding(
       padding: const EdgeInsets.fromLTRB(18, 0, 18, 4),
       child: InkWell(
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: BorderRadius.circular(2),
         onTap: widget.onTap,
         child: AnimatedBuilder(
           animation: _flash,
           builder: (context, child) => DecoratedBox(
             decoration: BoxDecoration(
-              color: AppColors.accent.withValues(alpha: 0.14 * _flash.value),
-              borderRadius: BorderRadius.circular(6),
+              color: AppColors.primary.withValues(alpha: 0.14 * _flash.value),
+              borderRadius: BorderRadius.circular(2),
             ),
             child: child,
           ),

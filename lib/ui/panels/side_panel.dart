@@ -133,7 +133,7 @@ class _SidePanelState extends State<SidePanel> {
     final controller = widget.controller;
 
     return Material(
-      borderRadius: BorderRadius.circular(20),
+      borderRadius: BorderRadius.circular(2),
       color: theme.scaffoldBackgroundColor,
       elevation: 8,
       shadowColor: Colors.black38,
@@ -143,63 +143,78 @@ class _SidePanelState extends State<SidePanel> {
             bottom: false,
             child: Column(
               children: [
-                // 面板头：页名 + 翻页点 + 右端『设置』?（v1.24：隐私 / 关闭两颗
-                // 图标撤掉，见 §6.0）。
+                // 面板头是一条满宽主色带（§8 / panels/README.md）：页名、主线行、
+                // 页序圆点三行同一块 primary 底、前景白。高度不变，只是底色从透明
+                // 换成主色。底边用 primaryDark 一条硬边当分隔——Column 里画投影会被
+                // 后面的内容区盖住，投不出来。
+                //
                 // 翻页 = **左右横滑**（PageView 自己的物理，v0.15）：横方向与列表的
                 // 纵向滚动正交，两边互不抢手，所以不再需要任何"重手势"。
                 // 圆点是页序指示，同时是可点的跳转靶。
-                // 页名与图标按钮一行；页序圆点回到自己独立的一行（v1.20 改回——
-                // 居中那排圆点是面板的"我在第几页"标识，用户觉得它好看，
-                // 省高度不值得）。
                 // 布局：`spaceBetween` 让页名贴左、设置贴右——**不用 Spacer**：
                 // Spacer 也是 flex:1，会和 Flexible 对半劈掉页名那份空间，窄面板
                 // （240dp 下限）上差 1dp 就被省略号截断（2026-10-16 实测，回归用例
                 // 见 overlay_panel_test）。也不能图省事改 Expanded：标题外层的
                 // AnimatedSwitcher 内部是默认居中的 Stack，紧约束下短页名会离左缘
                 // 23dp。
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(10, 2, 4, 0),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                Container(
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.primary,
+                    border: Border(
+                      bottom: BorderSide(
+                        color: AppColors.preset.primaryDark,
+                        width: 1,
+                      ),
+                    ),
+                  ),
+                  child: Column(
                     children: [
-                      Flexible(
-                        child: AnimatedBuilder(
-                          animation: widget.pageCtrl,
-                          builder: (context, _) => AnimatedSwitcher(
-                            duration: const Duration(milliseconds: 180),
-                            child: Text(
-                              _pageNames[_currentPage],
-                              key: ValueKey(_pageNames[_currentPage]),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.titleMedium,
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(10, 2, 4, 0),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Flexible(
+                              child: AnimatedBuilder(
+                                animation: widget.pageCtrl,
+                                builder: (context, _) => AnimatedSwitcher(
+                                  duration: const Duration(milliseconds: 180),
+                                  child: Text(
+                                    _pageNames[_currentPage],
+                                    key: ValueKey(_pageNames[_currentPage]),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    // 主色带上的字一律走 primaryTextTheme（白）。
+                                    style: theme.primaryTextTheme.titleMedium,
+                                  ),
+                                ),
+                              ),
                             ),
+                            if (widget.onOpenSettings != null)
+                              _headButton(Icons.settings_outlined, '设置',
+                                  widget.onOpenSettings!),
+                          ],
+                        ),
+                      ),
+                      // 第二行：当前主线（v1.30，§6.9）。整行可点，没有主线时是新建入口。
+                      _mainlineRow(theme, controller),
+                      // 页序圆点：独立一行居中，点哪个跳哪页（§6.0）。
+                      AnimatedBuilder(
+                        animation: widget.pageCtrl,
+                        builder: (context, _) => SizedBox(
+                          height: 28,
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              for (var i = 0; i < PanelPage.values.length; i++)
+                                _pageDot(i, theme),
+                            ],
                           ),
                         ),
                       ),
-                      if (widget.onOpenSettings != null)
-                        _headButton(Icons.settings_outlined, '设置',
-                            widget.onOpenSettings!),
                     ],
                   ),
                 ),
-                // 第二行：当前主线（v1.30，§6.9）。整行可点，没有主线时是新建入口。
-                _mainlineRow(theme, controller),
-                // 页序圆点：独立一行居中，点哪个跳哪页（§6.0）。
-                AnimatedBuilder(
-                  animation: widget.pageCtrl,
-                  builder: (context, _) => SizedBox(
-                    height: 28,
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        for (var i = 0; i < PanelPage.values.length; i++)
-                          _pageDot(i, theme),
-                      ],
-                    ),
-                  ),
-                ),
-                const Divider(height: 8),
                 Expanded(
                   child: Stack(
                     children: [
@@ -236,7 +251,7 @@ class _SidePanelState extends State<SidePanel> {
           // 在 [_MainlineReveal] 里。
           Positioned.fill(
             child: ClipRRect(
-              borderRadius: BorderRadius.circular(20),
+              borderRadius: BorderRadius.circular(2),
               child: _MainlineReveal(
                 open: controller.mainlineOpen,
                 exit: controller.mainlineExit,
@@ -253,7 +268,7 @@ class _SidePanelState extends State<SidePanel> {
           // 但行程走单独的 notifier——拖动时每帧都在变，不该重建整棵面板。
           Positioned.fill(
             child: ClipRRect(
-              borderRadius: BorderRadius.circular(20),
+              borderRadius: BorderRadius.circular(2),
               child: PullOverlayReveal(
                 open: controller.planOpen,
                 instantEnter: controller.planEnterInstant,
@@ -272,7 +287,7 @@ class _SidePanelState extends State<SidePanel> {
           // 与编排同一套开合、同一套跟手行程、同一套上滑退出。
           Positioned.fill(
             child: ClipRRect(
-              borderRadius: BorderRadius.circular(20),
+              borderRadius: BorderRadius.circular(2),
               child: PullOverlayReveal(
                 open: controller.speedNoteOpen,
                 instantEnter: controller.speedNoteEnterInstant,
@@ -290,7 +305,7 @@ class _SidePanelState extends State<SidePanel> {
           // 回收站覆盖页（§6.14）：已完成页滚到顶再下拉。与编排 / 速记同一套进出。
           Positioned.fill(
             child: ClipRRect(
-              borderRadius: BorderRadius.circular(20),
+              borderRadius: BorderRadius.circular(2),
               child: PullOverlayReveal(
                 open: controller.trashOpen,
                 instantEnter: controller.trashEnterInstant,
@@ -311,11 +326,16 @@ class _SidePanelState extends State<SidePanel> {
   }
 
   /// 面板头第二行：主线名 + 进度（§6.9）。未装配主线时整行不占高度。
+  ///
+  /// 整行住在主色带上，前景色只有白的三档——原来的 `accent` 实色在 primary 底上
+  /// 等于没有对比度。
   Widget _mainlineRow(ThemeData theme, AppController controller) {
     if (!controller.hasMainline) return const SizedBox.shrink();
     final m = controller.activeMainline;
-    final hint = theme.colorScheme.onSurfaceVariant;
+    final hint = Colors.white.withValues(alpha: 0.72);
     return InkWell(
+      splashColor: Colors.white24,
+      highlightColor: Colors.white12,
       onTap: controller.openMainline,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(10, 1, 8, 2),
@@ -324,7 +344,7 @@ class _SidePanelState extends State<SidePanel> {
             Icon(
               Icons.route,
               size: 14,
-              color: m == null ? hint.withValues(alpha: 0.7) : AppColors.accent,
+              color: m == null ? hint : Colors.white,
             ),
             const SizedBox(width: 5),
             Expanded(
@@ -332,8 +352,8 @@ class _SidePanelState extends State<SidePanel> {
                 m?.title ?? '＋ 新建主线',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: m == null ? hint : theme.colorScheme.onSurface,
+                style: theme.primaryTextTheme.bodySmall?.copyWith(
+                  color: m == null ? hint : Colors.white,
                   fontWeight: m == null ? null : FontWeight.w600,
                 ),
               ),
@@ -341,8 +361,8 @@ class _SidePanelState extends State<SidePanel> {
             if (m != null)
               Text(
                 m.isAllDone ? '可归档' : m.progressText,
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: AppColors.accent,
+                style: theme.primaryTextTheme.labelSmall?.copyWith(
+                  color: Colors.white.withValues(alpha: 0.86),
                   fontWeight: FontWeight.w700,
                 ),
               ),
@@ -404,9 +424,11 @@ class _SidePanelState extends State<SidePanel> {
             height: 7,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
+              // 主色带上的页序点：当前页纯白，其余白 38%——不用灰，
+              // 灰点在彩色底上会发脏。
               color: active
-                  ? AppColors.accent
-                  : theme.colorScheme.outlineVariant.withValues(alpha: 0.7),
+                  ? Colors.white
+                  : Colors.white.withValues(alpha: 0.45),
             ),
           ),
         ),
@@ -426,6 +448,7 @@ class _SidePanelState extends State<SidePanel> {
         child: IconButton(
           padding: EdgeInsets.zero,
           iconSize: 20,
+          color: Colors.white,
           tooltip: tooltip,
           icon: Icon(icon),
           onPressed: onPressed,
@@ -935,11 +958,11 @@ class _QuickNoteLayerState extends State<QuickNoteLayer>
         _justSent
             ? IconButton(
                 icon: Icon(Icons.check_circle_outline,
-                    color: AppColors.accent),
+                    color: AppColors.primary),
                 onPressed: null,
               )
             : IconButton(
-                icon: Icon(Icons.arrow_upward, color: AppColors.accent),
+                icon: Icon(Icons.arrow_upward, color: AppColors.primary),
                 onPressed: _submit,
               ),
         const SizedBox(width: 4),
@@ -972,10 +995,10 @@ class PanelOnboardDialog extends StatelessWidget {
           for (var i = 0; i < steps.length; i++)
             ListTile(
               leading: CircleAvatar(
-                backgroundColor: AppColors.accent.withValues(alpha: 0.15),
+                backgroundColor: AppColors.primary.withValues(alpha: 0.15),
                 child: Text('${i + 1}',
                     style: TextStyle(
-                        color: AppColors.accent, fontWeight: FontWeight.w800)),
+                        color: AppColors.primary, fontWeight: FontWeight.w800)),
               ),
               title: Text(steps[i].$2),
               subtitle: Text(steps[i].$3),
@@ -1273,7 +1296,7 @@ class _PanelCollapseEdgeState extends State<_PanelCollapseEdge> {
               width: 4,
               height: 36,
               decoration: BoxDecoration(
-                color: AppColors.accent.withValues(alpha: 0.55),
+                color: AppColors.primary.withValues(alpha: 0.55),
                 borderRadius: BorderRadius.circular(2),
               ),
             ),
@@ -1319,7 +1342,7 @@ class _PanelResizeEdge extends StatelessWidget {
               width: horizontal ? 4 : 36,
               height: horizontal ? 36 : 4,
               decoration: BoxDecoration(
-                color: AppColors.accent.withValues(alpha: 0.55),
+                color: AppColors.primary.withValues(alpha: 0.55),
                 borderRadius: BorderRadius.circular(2),
               ),
             ),
