@@ -46,7 +46,7 @@ Future<void> showTaskDetailSheet(BuildContext context, Task task) {
 
 /// 时间这一块：一行"开始 / 截止 / 发生 <什么时候>"，已完成件再补一行完成时刻。
 ///
-/// 色点与文字取 [trailColor]（日历点色板，逾期转橙红）——卡上的颜色要和列表行、
+/// 色点与文字取 [trailColor]（日历点色板，逾期转红）——卡上的颜色要和列表行、
 /// 日历格子对得上，同一个"截止"在三个地方必须是同一颗色。
 List<Widget> _when(BuildContext context, Task task) {
   final theme = Theme.of(context);

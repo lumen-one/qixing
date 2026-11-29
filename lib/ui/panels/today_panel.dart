@@ -118,7 +118,7 @@ class TodayPanel extends StatelessWidget {
             ],
           ),
         ],
-        // ① 逾期组：无编号、橙红置顶，完成/改期前不消失（决议 2）
+        // ① 逾期组：无编号、红置顶，完成/改期前不消失（决议 2）
         if (view.overdue.isNotEmpty) ...[
           _GroupHeader('逾期', color: AppColors.overdueFor(theme.brightness)),
           for (final t in view.overdue)

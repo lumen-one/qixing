@@ -40,14 +40,17 @@ enum AppThemePreset {
       deadlineDark: Color(0xFFFFB74D)),
 
   /// 深橙 + 蓝 A200。保品牌橙：Orange 800 托白字 4.6:1，是橙系里最浅的合格档。
+  ///
+  /// 截止色取青绿不取靛蓝：靛蓝在满屏橙里像可点的链接，青绿是橙的补色、
+  /// 又离"逾期红"足够远，三颗点（开始 / 截止 / 完成）在灰度里也分得开。
   orange('orange', '深橙',
       primary: Color(0xFFEF6C00),
       primaryDark: Color(0xFFE65100),
       accent: Color(0xFF448AFF),
       startLight: Color(0xFFE65100),
       startDark: Color(0xFFFFB74D),
-      deadlineLight: Color(0xFF3949AB),
-      deadlineDark: Color(0xFF7986CB));
+      deadlineLight: Color(0xFF00695C),
+      deadlineDark: Color(0xFF4DB6AC));
 
   const AppThemePreset(
     this.id,
@@ -140,13 +143,16 @@ class AppColors {
   /// 当前预设：日历的点色板要从它取（[AppThemePreset.dotsFor]）。
   static AppThemePreset preset = AppThemePreset.orange;
 
-  /// 逾期橙红（比主橙更红）——状态语义，不随预设变化。
-  static const Color overdue = Color(0xFFD84315);
+  /// 逾期红（MD1 的 Red 700）——状态语义，不随预设变化。
+  ///
+  /// 不能跟主色同族：主橙 #EF6C00 与原来的 #D84315 只差 15° 色相，灰度下几乎同色，
+  /// 截图里"编号 1"和逾期圆点看着是一个颜色。Red 700 拉开到 40°，托白字 5.9:1。
+  static const Color overdue = Color(0xFFD32F2F);
 
-  /// 逾期橙红的**暗色提亮变体**（§8）：同一个"逾期"语义，在深色底上换亮一档，
-  /// 把小字徽标的对比度从约 3.4:1 拉到约 5.5:1。语义色"不随预设变"与
+  /// 逾期红的**暗色提亮变体**（§8）：同一个"逾期"语义，在深色底上换亮一档
+  /// （Red 200），小字徽标对暖深褐底的对比度约 8:1。语义色"不随预设变"与
   /// "随明暗提亮"是两回事——前者防装饰性漂移，后者保可读性。
-  static const Color overdueOnDark = Color(0xFFFF7043);
+  static const Color overdueOnDark = Color(0xFFEF9A9A);
 
   /// 当前明暗下的逾期色：徽标 / 圆点 / 组头统一走这里，别直接引 [overdue]。
   static Color overdueFor(Brightness brightness) =>
@@ -225,7 +231,7 @@ class CalendarDotColors {
 /// 主线记录页的四色轮（`docs/decisions/2026-11-07-mainline-record-decoupled.md`）。
 ///
 /// 四个色相从主色起每 90° 取一个，**同一明度、同一饱和度**——段与段之间没有等级，
-/// 谁深谁浅都会被读成"重要 / 次要"。色相整圈均分也让它离语义色（逾期橙红、完成暖灰）
+/// 谁深谁浅都会被读成"重要 / 次要"。色相整圈均分也让它离语义色（逾期红、完成暖灰）
 /// 足够远：那两颗是状态，这四个只是标签。换主题整套跟着转，不会出现"日历是一套色系、
 /// 按钮是另一套"。
 class MainlineBandColors {

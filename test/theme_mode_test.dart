@@ -11,7 +11,7 @@ import 'package:qixing/ui/theme.dart';
 
 /// 暗黑模式契约（ui-interaction.md §8 / §10 #20）：明暗三选一落
 /// `settings.json` 的 `theme_mode`，缺省跟随系统；枚举与 ThemeMode 映射在
-/// UI 层；语义色里逾期橙红与已完成蓝随明暗提亮，其余不变。
+/// UI 层；语义色里逾期红与已完成蓝随明暗提亮，其余不变。
 void main() {
   group('AppSettings.themeMode', () {
     test('默认跟随系统（老设置文件缺键即此值）', () {
@@ -88,8 +88,8 @@ void main() {
     });
   });
 
-  group('语义色（§8：不随预设变，逾期橙红随明暗提亮）', () {
-    test('逾期橙红：浅色原值、暗色提亮变体', () {
+  group('语义色（§8：不随预设变，逾期红随明暗提亮）', () {
+    test('逾期红：浅色原值、暗色提亮变体', () {
       expect(AppColors.overdueFor(Brightness.light), AppColors.overdue);
       expect(AppColors.overdueFor(Brightness.dark), AppColors.overdueOnDark);
       expect(AppColors.overdueOnDark, isNot(AppColors.overdue));
