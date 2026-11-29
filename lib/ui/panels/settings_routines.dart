@@ -109,7 +109,7 @@ class _SettingsRoutinesSectionState extends State<SettingsRoutinesSection> {
       decoration: highlighted
           ? BoxDecoration(
               color: AppColors.primary.withValues(alpha: 0.10),
-              borderRadius: BorderRadius.circular(2),
+              borderRadius: BorderRadius.circular(12),
             )
           : null,
       child: ListTile(

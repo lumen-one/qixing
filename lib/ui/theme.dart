@@ -5,17 +5,19 @@ import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 /// （[决议](docs/decisions/2026-11-29-material-design-1.md)）——数字纸、
 /// 分层阴影、印刷式排版。
 ///
-/// 与原来那套 M3 写法的差别只有三条，但每条都影响全局：
+/// 与改造前那套 M3 写法的差别，留在今天的是这两条：
 ///
 /// 1. **配色是三元组，不是种子**。`ColorScheme.fromSeed` 算出来的主色只用一次
-///    （取它那套 surface 角色的缺省值），其余角色全部手工填：`primary` 管面板头
-///    与主结构、`accent`（亮色 A200）只管 FAB 与选中态、`surface` 是纸、`onSurface`
-///    是墨。种子算出的主色偏浅，托白字发虚——这是原来最难看的一处。
-/// 2. **几何回到 2dp**。卡片 / 按钮 / 输入框 / 对话框一律 2dp 圆角，圆形元素保持
-///    全圆。层级只由阴影表达：`surfaceTint` 全透明，M3 的染色层级在这个面板上
-///    只会把相邻面积糊成一片。
-/// 3. **排版是固定六档**：caption 12 / body2 13 / body1 14 / subhead 16 / title 20 /
+///    （取它那套 surface 角色的缺省值），其余角色全部手工填：`primary` 管按钮、
+///    编号与强调文字，`accent`（亮色 A200）只填 secondary、`surface` 是纸、
+///    `onSurface` 是墨。种子算出的主色偏浅，托白字发虚——这是原来最难看的一处。
+/// 2. **排版是固定六档**：caption 12 / body2 13 / body1 14 / subhead 16 / title 20 /
 ///    display 34。原来 10.5–13px 的混排折叠到这几档，行高按印刷品收紧。
+///
+/// 几何与顶栏不跟 MD1 走：圆角是改造前的档位（卡片 14 / 按钮 12 / 对话框与面板 20），
+/// AppBar 与纸同色、不铺主色带，FAB 用 M3 的默认形与色
+/// （[决议](docs/decisions/2026-11-29-paper-head-round-corners.md)）。层级仍只由阴影
+/// 表达：`surfaceTint` 全透明，M3 的染色层级在这个面板上只会把相邻面积糊成一片。
 ///
 /// 组件大量使用 [AppColors.primary]（进程内当前主色，由装配点按设置在启动与
 /// 切换时调用 [AppColors.applyPreset]），切换后整体重建即可生效。
@@ -68,14 +70,14 @@ enum AppThemePreset {
   final String id;
   final String label;
 
-  /// 主色（500 级，橙这套是 800）：面板头、按钮、编号、选中高亮。
+  /// 主色（500 级，橙这套是 800）：按钮、编号、强调文字与选中高亮。
   final Color primary;
 
   /// 主色的深档（700 级）：按下态、状态栏。
   final Color primaryDark;
 
-  /// 强调色（A200）：**只给 FAB 与选中态**。压在纸上做正文太刺眼，
-  /// 正文式的强调一律用 [primary]。
+  /// 强调色（A200）：只填进 `ColorScheme` 的 secondary，正文里没有一处用它。
+  /// 压在纸上做正文太刺眼，强调一律用 [primary]。
   final Color accent;
 
   /// 日历格子里的开始色（浅色底 / 深色底）。见 [CalendarDotColors]。
@@ -138,7 +140,7 @@ class AppColors {
   /// 当前主色（主题预设的 primary）；默认深橙。
   static Color primary = AppThemePreset.orange.primary;
 
-  /// 当前强调色（A200）：只给 FAB 与选中态。
+  /// 当前强调色（A200）：只填进 `ColorScheme` 的 secondary。
   static Color accent = AppThemePreset.orange.accent;
 
   /// 当前预设：日历的点色板要从它取（[AppThemePreset.dotsFor]）。
@@ -368,10 +370,6 @@ ThemeData buildAppTheme(Brightness brightness,
     inversePrimary: preset.primaryDark,
   );
 
-  const square = RoundedRectangleBorder(
-    borderRadius: BorderRadius.all(Radius.circular(2)),
-  );
-
   final base = ThemeData(
     useMaterial3: true,
     colorScheme: scheme,
@@ -398,7 +396,7 @@ ThemeData buildAppTheme(Brightness brightness,
       shadowColor: Colors.black26,
       surfaceTintColor: Colors.transparent,
       margin: EdgeInsets.zero,
-      shape: square,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
     ),
     dividerTheme: DividerThemeData(color: line, space: 1, thickness: 1),
     filledButtonTheme: FilledButtonThemeData(
@@ -409,7 +407,7 @@ ThemeData buildAppTheme(Brightness brightness,
         disabledForegroundColor: muted,
         elevation: 2,
         shadowColor: Colors.black38,
-        shape: square,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         textStyle: const TextStyle(
             fontSize: 14, fontWeight: FontWeight.w500, letterSpacing: 0.3),
@@ -421,14 +419,12 @@ ThemeData buildAppTheme(Brightness brightness,
         foregroundColor: Colors.white,
         elevation: 2,
         shadowColor: Colors.black38,
-        shape: square,
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       ),
     ),
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(
         foregroundColor: preset.primary,
-        shape: square,
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         textStyle: const TextStyle(
             fontSize: 14, fontWeight: FontWeight.w500, letterSpacing: 0.3),
@@ -438,36 +434,23 @@ ThemeData buildAppTheme(Brightness brightness,
       style: OutlinedButton.styleFrom(
         foregroundColor: preset.primary,
         side: BorderSide(color: line),
-        shape: square,
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       ),
     ),
-    floatingActionButtonTheme: FloatingActionButtonThemeData(
-      backgroundColor: preset.accent,
-      foregroundColor: onAccent,
-      elevation: 6,
-      focusElevation: 6,
-      hoverElevation: 8,
-      highlightElevation: 12,
-      // MD1 的 FAB 是正圆，M3 是 16dp 的圆角方形。
-      shape: const CircleBorder(),
-    ),
     appBarTheme: AppBarTheme(
-      backgroundColor: preset.primary,
-      foregroundColor: Colors.white,
+      backgroundColor: surface,
+      foregroundColor: ink,
       surfaceTintColor: Colors.transparent,
-      elevation: 4,
-      scrolledUnderElevation: 4,
-      shadowColor: Colors.black38,
-      iconTheme: const IconThemeData(color: Colors.white, size: 20),
-      titleTextStyle: const TextStyle(
-          fontSize: 20, fontWeight: FontWeight.w500, color: Colors.white),
-      // 主色底上的状态栏要白图标：系统按背景亮度自己算会选黑的，
-      // 橙底（#EF6C00）算出来是「亮底配深图标」，在安卓上看不清。
-      systemOverlayStyle: const SystemUiOverlayStyle(
+      // MD1 之前的那版：顶栏与内容同纸，不铺主色带、不请假发丝阴影。
+      elevation: 0,
+      scrolledUnderElevation: 0,
+      iconTheme: IconThemeData(color: muted, size: 20),
+      titleTextStyle: TextStyle(
+          fontSize: 20, fontWeight: FontWeight.w500, color: ink),
+      systemOverlayStyle: SystemUiOverlayStyle(
         statusBarColor: Colors.transparent,
-        statusBarIconBrightness: Brightness.light,
-        statusBarBrightness: Brightness.dark,
+        statusBarIconBrightness: dark ? Brightness.light : Brightness.dark,
+        statusBarBrightness: dark ? Brightness.dark : Brightness.light,
       ),
     ),
     dialogTheme: DialogThemeData(
@@ -475,7 +458,6 @@ ThemeData buildAppTheme(Brightness brightness,
       surfaceTintColor: Colors.transparent,
       elevation: 24,
       shadowColor: Colors.black45,
-      shape: square,
       titleTextStyle: TextStyle(
           fontSize: 20, fontWeight: FontWeight.w500, color: ink),
       contentTextStyle: TextStyle(fontSize: 14, height: 1.45, color: ink),
@@ -486,9 +468,6 @@ ThemeData buildAppTheme(Brightness brightness,
       modalBackgroundColor: card,
       elevation: 16,
       modalElevation: 16,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(2)),
-      ),
       showDragHandle: false,
     ),
     snackBarTheme: SnackBarThemeData(
@@ -497,19 +476,17 @@ ThemeData buildAppTheme(Brightness brightness,
       actionTextColor: preset.accent,
       behavior: SnackBarBehavior.floating,
       elevation: 6,
-      shape: square,
     ),
     popupMenuTheme: PopupMenuThemeData(
       color: card,
       surfaceTintColor: Colors.transparent,
       elevation: 8,
-      shape: square,
       textStyle: TextStyle(fontSize: 14, color: ink),
     ),
     tooltipTheme: TooltipThemeData(
       decoration: BoxDecoration(
         color: dark ? const Color(0xFF3B3630) : const Color(0xFF4A443D),
-        borderRadius: BorderRadius.circular(2),
+        borderRadius: BorderRadius.circular(4),
       ),
       textStyle: const TextStyle(color: Colors.white, fontSize: 12),
     ),
@@ -534,7 +511,6 @@ ThemeData buildAppTheme(Brightness brightness,
       textColor: ink,
       iconColor: muted,
       selectedColor: preset.primary,
-      shape: square,
     ),
     checkboxTheme: CheckboxThemeData(
       fillColor: WidgetStateProperty.resolveWith((states) =>
@@ -543,9 +519,6 @@ ThemeData buildAppTheme(Brightness brightness,
               : Colors.transparent),
       checkColor: const WidgetStatePropertyAll(Colors.white),
       side: BorderSide(color: muted, width: 2),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.all(Radius.circular(2)),
-      ),
     ),
     // 开关不在这里配：MD1 的轨道是 34×14 的细条，Material 的 `Switch` 尺寸写在
     // 组件里，`switchTheme` 只改得了颜色。那一颗自绘在 `widgets/md_switch.dart`。

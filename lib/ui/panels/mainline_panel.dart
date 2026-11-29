@@ -161,7 +161,7 @@ class _MainlineOverlayState extends State<MainlineOverlay> {
                 message: _page == 0 ? '翻到记录' : '翻回行为链',
                 child: InkWell(
                   onTap: _togglePage,
-                  borderRadius: BorderRadius.circular(2),
+                  borderRadius: BorderRadius.circular(6),
                   child: Padding(
                     padding:
                         const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
@@ -366,7 +366,7 @@ class _MainlineOverlayState extends State<MainlineOverlay> {
         const Divider(),
         InkWell(
           onTap: _showArchive,
-          borderRadius: BorderRadius.circular(2),
+          borderRadius: BorderRadius.circular(10),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
             child: Row(
@@ -399,7 +399,7 @@ class _MainlineOverlayState extends State<MainlineOverlay> {
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       decoration: BoxDecoration(
         color: theme.colorScheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(2),
+        borderRadius: BorderRadius.circular(10),
       ),
       child: Row(
         children: [
@@ -897,7 +897,7 @@ class _MainlineOverlayState extends State<MainlineOverlay> {
         color: abandoned
             ? theme.colorScheme.surfaceContainerHighest
             : AppColors.primary.withValues(alpha: 0.14),
-        borderRadius: BorderRadius.circular(2),
+        borderRadius: BorderRadius.circular(999),
       ),
       child: Text(
         m.archiveLabel,
@@ -988,7 +988,7 @@ class _StepRow extends StatelessWidget {
             Expanded(
               child: InkWell(
                 onTap: readOnly ? null : onOpen,
-                borderRadius: BorderRadius.circular(2),
+                borderRadius: BorderRadius.circular(8),
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(0, 8, 8, 8),
                   child: Column(

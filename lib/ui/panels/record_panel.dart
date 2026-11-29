@@ -149,7 +149,7 @@ class _RecordPanelState extends State<RecordPanel> {
                 onTap: _rangePick != null
                     ? null
                     : () => setState(() => _monthView = !_monthView),
-                borderRadius: BorderRadius.circular(2),
+                borderRadius: BorderRadius.circular(8),
                 child: Padding(
                   padding:
                       const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
@@ -217,7 +217,7 @@ class _RecordPanelState extends State<RecordPanel> {
       padding: const EdgeInsets.only(left: 8, right: 2),
       decoration: BoxDecoration(
         color: accent.withValues(alpha: 0.10),
-        borderRadius: BorderRadius.circular(2),
+        borderRadius: BorderRadius.circular(8),
       ),
       child: Row(
         children: [
@@ -431,7 +431,7 @@ class _RecordPanelState extends State<RecordPanel> {
             child: DecoratedBox(
               decoration: BoxDecoration(
                 color: AppColors.primary.withValues(alpha: 0.22),
-                borderRadius: BorderRadius.circular(2),
+                borderRadius: BorderRadius.circular(999),
               ),
             ),
           ));
@@ -579,7 +579,7 @@ class _RecordPanelState extends State<RecordPanel> {
     final muted = theme.colorScheme.onSurfaceVariant;
     return InkWell(
       onTap: () => _promptMonthNote(year, month),
-      borderRadius: BorderRadius.circular(2),
+      borderRadius: BorderRadius.circular(8),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 9),
         child: Row(
@@ -690,9 +690,9 @@ class _RecordPanelState extends State<RecordPanel> {
       child: InkWell(
         // 重圈时下面这摞卡不接点击：这时候点开另一段，两个对话框会抢同一圈日期。
         onTap: _rangePick != null ? null : () => _promptEditLog(log),
-        borderRadius: BorderRadius.circular(2),
+        borderRadius: BorderRadius.circular(8),
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(2),
+          borderRadius: BorderRadius.circular(8),
           child: Container(
             color: highlighted
                 ? color.withValues(alpha: 0.14)

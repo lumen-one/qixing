@@ -500,7 +500,7 @@ class _SpeedNoteOverlayState extends State<SpeedNoteOverlay> {
                   minimumSize: const Size(30, 30),
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(2),
+                    borderRadius: BorderRadius.circular(8),
                     side: BorderSide(color: scheme.outlineVariant),
                   ),
                 ),
@@ -526,7 +526,7 @@ class _SpeedNoteOverlayState extends State<SpeedNoteOverlay> {
                 color: active
                     ? scheme.surfaceContainerHighest
                     : Colors.transparent,
-                borderRadius: BorderRadius.circular(2),
+                borderRadius: BorderRadius.circular(8),
                 border: Border.all(
                   color: active
                       ? Colors.transparent
@@ -762,7 +762,7 @@ class _SpeedNoteOverlayState extends State<SpeedNoteOverlay> {
         color: flashing
             ? AppColors.primary.withValues(alpha: 0.10)
             : Colors.transparent,
-        borderRadius: BorderRadius.circular(2),
+        borderRadius: BorderRadius.circular(6),
       ),
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,

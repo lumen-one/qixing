@@ -552,14 +552,14 @@ class _DailyNoteRowState extends State<_DailyNoteRow>
     return Padding(
       padding: const EdgeInsets.fromLTRB(18, 0, 18, 4),
       child: InkWell(
-        borderRadius: BorderRadius.circular(2),
+        borderRadius: BorderRadius.circular(6),
         onTap: widget.onTap,
         child: AnimatedBuilder(
           animation: _flash,
           builder: (context, child) => DecoratedBox(
             decoration: BoxDecoration(
               color: AppColors.primary.withValues(alpha: 0.14 * _flash.value),
-              borderRadius: BorderRadius.circular(2),
+              borderRadius: BorderRadius.circular(6),
             ),
             child: child,
           ),

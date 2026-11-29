@@ -87,13 +87,13 @@ class _BranchBoardState extends State<BranchBoard> {
       decoration: BoxDecoration(
         border: Border.all(
             color: theme.colorScheme.outlineVariant.withValues(alpha: 0.55)),
-        borderRadius: BorderRadius.circular(2),
+        borderRadius: BorderRadius.circular(14),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           InkWell(
-            borderRadius: BorderRadius.circular(2),
+            borderRadius: BorderRadius.circular(14),
             onTap: () => _toggle(index),
             onLongPress: () => _cardMenu(index),
             child: Padding(
@@ -344,7 +344,7 @@ class _BranchBoardState extends State<BranchBoard> {
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 2, 12, 10),
       child: InkWell(
-        borderRadius: BorderRadius.circular(2),
+        borderRadius: BorderRadius.circular(10),
         onTap: () => setState(() {
           _addingFor = index;
           _draft.clear();
@@ -357,7 +357,7 @@ class _BranchBoardState extends State<BranchBoard> {
           decoration: BoxDecoration(
             border: Border.all(
                 color: theme.colorScheme.outlineVariant.withValues(alpha: 0.7)),
-            borderRadius: BorderRadius.circular(2),
+            borderRadius: BorderRadius.circular(10),
           ),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
@@ -385,7 +385,7 @@ class _BranchBoardState extends State<BranchBoard> {
             decoration: BoxDecoration(
               border:
                   Border.all(color: AppColors.primary.withValues(alpha: 0.5)),
-              borderRadius: BorderRadius.circular(2),
+              borderRadius: BorderRadius.circular(10),
             ),
             child: Row(
               children: [
@@ -426,7 +426,7 @@ class _BranchBoardState extends State<BranchBoard> {
                 border: Border.all(
                     color: theme.colorScheme.outlineVariant
                         .withValues(alpha: 0.6)),
-                borderRadius: BorderRadius.circular(2),
+                borderRadius: BorderRadius.circular(10),
               ),
               child: ConstrainedBox(
                 constraints:
@@ -460,7 +460,7 @@ class _BranchBoardState extends State<BranchBoard> {
         : widget.controller.branchNamesOf(task.id);
     final hint = theme.colorScheme.onSurfaceVariant;
     return InkWell(
-      borderRadius: BorderRadius.circular(2),
+      borderRadius: BorderRadius.circular(8),
       // 已经在这条线里的不再落一次（同一行不出现两次）。
       onTap: here ? null : () => _pick(index, task.id),
       child: Padding(
@@ -526,7 +526,7 @@ class _BranchBoardState extends State<BranchBoard> {
   Widget _newBranchRow(ThemeData theme) {
     final hint = theme.colorScheme.onSurfaceVariant;
     return InkWell(
-      borderRadius: BorderRadius.circular(2),
+      borderRadius: BorderRadius.circular(12),
       onTap: () => setState(() {
         _creating = true;
         _newName.clear();
@@ -541,7 +541,7 @@ class _BranchBoardState extends State<BranchBoard> {
         decoration: BoxDecoration(
           border: Border.all(
               color: theme.colorScheme.outlineVariant.withValues(alpha: 0.6)),
-          borderRadius: BorderRadius.circular(2),
+          borderRadius: BorderRadius.circular(12),
         ),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -562,7 +562,7 @@ class _BranchBoardState extends State<BranchBoard> {
       padding: const EdgeInsets.fromLTRB(10, 0, 4, 0),
       decoration: BoxDecoration(
         border: Border.all(color: AppColors.primary.withValues(alpha: 0.5)),
-        borderRadius: BorderRadius.circular(2),
+        borderRadius: BorderRadius.circular(12),
       ),
       child: Row(
         children: [

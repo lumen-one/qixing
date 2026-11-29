@@ -289,7 +289,7 @@ class _DayCell extends StatelessWidget {
       if (doneMarked) dots.done,
     ];
     return InkWell(
-      borderRadius: BorderRadius.circular(2),
+      borderRadius: BorderRadius.circular(12),
       onTap: onTap,
       onLongPress: onLongPress,
       // 格子矮的时候（窄屏、或键盘抬起把月历压小）整格等比缩小，而不是让

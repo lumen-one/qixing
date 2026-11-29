@@ -251,7 +251,7 @@ class _PoolPanelState extends State<PoolPanel> {
         shape: focused
             ? RoundedRectangleBorder(
                 side: BorderSide(color: AppColors.primary, width: 1.6),
-                borderRadius: BorderRadius.circular(2),
+                borderRadius: BorderRadius.circular(14),
               )
             : null,
         child: ListTile(

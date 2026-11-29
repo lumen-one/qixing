@@ -133,7 +133,7 @@ class _SidePanelState extends State<SidePanel> {
     final controller = widget.controller;
 
     return Material(
-      borderRadius: BorderRadius.circular(2),
+      borderRadius: BorderRadius.circular(20),
       color: theme.scaffoldBackgroundColor,
       elevation: 8,
       shadowColor: Colors.black38,
@@ -143,10 +143,9 @@ class _SidePanelState extends State<SidePanel> {
             bottom: false,
             child: Column(
               children: [
-                // 面板头是一条满宽主色带（§8 / panels/README.md）：页名、主线行、
-                // 页序圆点三行同一块 primary 底、前景白。高度不变，只是底色从透明
-                // 换成主色。底边用 primaryDark 一条硬边当分隔——Column 里画投影会被
-                // 后面的内容区盖住，投不出来。
+                // 面板头：页名 + 主线行 + 页序圆点，三行落在与正文同一张纸上
+                // （§8 / panels/README.md）。底色不铺主色带——面板很矮，一整块
+                // 主色压下来会把下面的清单挤成配角。
                 //
                 // 翻页 = **左右横滑**（PageView 自己的物理，v0.15）：横方向与列表的
                 // 纵向滚动正交，两边互不抢手，所以不再需要任何"重手势"。
@@ -157,64 +156,49 @@ class _SidePanelState extends State<SidePanel> {
                 // 见 overlay_panel_test）。也不能图省事改 Expanded：标题外层的
                 // AnimatedSwitcher 内部是默认居中的 Stack，紧约束下短页名会离左缘
                 // 23dp。
-                Container(
-                  decoration: BoxDecoration(
-                    color: theme.colorScheme.primary,
-                    border: Border(
-                      bottom: BorderSide(
-                        color: AppColors.preset.primaryDark,
-                        width: 1,
-                      ),
-                    ),
-                  ),
-                  child: Column(
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(10, 2, 4, 0),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(10, 2, 4, 0),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Flexible(
-                              child: AnimatedBuilder(
-                                animation: widget.pageCtrl,
-                                builder: (context, _) => AnimatedSwitcher(
-                                  duration: const Duration(milliseconds: 180),
-                                  child: Text(
-                                    _pageNames[_currentPage],
-                                    key: ValueKey(_pageNames[_currentPage]),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    // 主色带上的字一律走 primaryTextTheme（白）。
-                                    style: theme.primaryTextTheme.titleMedium,
-                                  ),
-                                ),
-                              ),
+                      Flexible(
+                        child: AnimatedBuilder(
+                          animation: widget.pageCtrl,
+                          builder: (context, _) => AnimatedSwitcher(
+                            duration: const Duration(milliseconds: 180),
+                            child: Text(
+                              _pageNames[_currentPage],
+                              key: ValueKey(_pageNames[_currentPage]),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.titleMedium,
                             ),
-                            if (widget.onOpenSettings != null)
-                              _headButton(Icons.settings_outlined, '设置',
-                                  widget.onOpenSettings!),
-                          ],
-                        ),
-                      ),
-                      // 第二行：当前主线（v1.30，§6.9）。整行可点，没有主线时是新建入口。
-                      _mainlineRow(theme, controller),
-                      // 页序圆点：独立一行居中，点哪个跳哪页（§6.0）。
-                      AnimatedBuilder(
-                        animation: widget.pageCtrl,
-                        builder: (context, _) => SizedBox(
-                          height: 28,
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              for (var i = 0; i < PanelPage.values.length; i++)
-                                _pageDot(i, theme),
-                            ],
                           ),
                         ),
                       ),
+                      if (widget.onOpenSettings != null)
+                        _headButton(Icons.settings_outlined, '设置',
+                            widget.onOpenSettings!),
                     ],
                   ),
                 ),
+                // 第二行：当前主线（v1.30，§6.9）。整行可点，没有主线时是新建入口。
+                _mainlineRow(theme, controller),
+                // 页序圆点：独立一行居中，点哪个跳哪页（§6.0）。
+                AnimatedBuilder(
+                  animation: widget.pageCtrl,
+                  builder: (context, _) => SizedBox(
+                    height: 28,
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        for (var i = 0; i < PanelPage.values.length; i++)
+                          _pageDot(i, theme),
+                      ],
+                    ),
+                  ),
+                ),
+                const Divider(height: 8),
                 Expanded(
                   child: Stack(
                     children: [
@@ -251,7 +235,7 @@ class _SidePanelState extends State<SidePanel> {
           // 在 [_MainlineReveal] 里。
           Positioned.fill(
             child: ClipRRect(
-              borderRadius: BorderRadius.circular(2),
+              borderRadius: BorderRadius.circular(20),
               child: _MainlineReveal(
                 open: controller.mainlineOpen,
                 exit: controller.mainlineExit,
@@ -268,7 +252,7 @@ class _SidePanelState extends State<SidePanel> {
           // 但行程走单独的 notifier——拖动时每帧都在变，不该重建整棵面板。
           Positioned.fill(
             child: ClipRRect(
-              borderRadius: BorderRadius.circular(2),
+              borderRadius: BorderRadius.circular(20),
               child: PullOverlayReveal(
                 open: controller.planOpen,
                 instantEnter: controller.planEnterInstant,
@@ -287,7 +271,7 @@ class _SidePanelState extends State<SidePanel> {
           // 与编排同一套开合、同一套跟手行程、同一套上滑退出。
           Positioned.fill(
             child: ClipRRect(
-              borderRadius: BorderRadius.circular(2),
+              borderRadius: BorderRadius.circular(20),
               child: PullOverlayReveal(
                 open: controller.speedNoteOpen,
                 instantEnter: controller.speedNoteEnterInstant,
@@ -305,7 +289,7 @@ class _SidePanelState extends State<SidePanel> {
           // 回收站覆盖页（§6.14）：已完成页滚到顶再下拉。与编排 / 速记同一套进出。
           Positioned.fill(
             child: ClipRRect(
-              borderRadius: BorderRadius.circular(2),
+              borderRadius: BorderRadius.circular(20),
               child: PullOverlayReveal(
                 open: controller.trashOpen,
                 instantEnter: controller.trashEnterInstant,
@@ -326,16 +310,11 @@ class _SidePanelState extends State<SidePanel> {
   }
 
   /// 面板头第二行：主线名 + 进度（§6.9）。未装配主线时整行不占高度。
-  ///
-  /// 整行住在主色带上，前景色只有白的三档——原来的 `accent` 实色在 primary 底上
-  /// 等于没有对比度。
   Widget _mainlineRow(ThemeData theme, AppController controller) {
     if (!controller.hasMainline) return const SizedBox.shrink();
     final m = controller.activeMainline;
-    final hint = Colors.white.withValues(alpha: 0.72);
+    final hint = theme.colorScheme.onSurfaceVariant;
     return InkWell(
-      splashColor: Colors.white24,
-      highlightColor: Colors.white12,
       onTap: controller.openMainline,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(10, 1, 8, 2),
@@ -344,7 +323,7 @@ class _SidePanelState extends State<SidePanel> {
             Icon(
               Icons.route,
               size: 14,
-              color: m == null ? hint : Colors.white,
+              color: m == null ? hint.withValues(alpha: 0.7) : AppColors.primary,
             ),
             const SizedBox(width: 5),
             Expanded(
@@ -352,8 +331,8 @@ class _SidePanelState extends State<SidePanel> {
                 m?.title ?? '＋ 新建主线',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: theme.primaryTextTheme.bodySmall?.copyWith(
-                  color: m == null ? hint : Colors.white,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: m == null ? hint : theme.colorScheme.onSurface,
                   fontWeight: m == null ? null : FontWeight.w600,
                 ),
               ),
@@ -361,8 +340,8 @@ class _SidePanelState extends State<SidePanel> {
             if (m != null)
               Text(
                 m.isAllDone ? '可归档' : m.progressText,
-                style: theme.primaryTextTheme.labelSmall?.copyWith(
-                  color: Colors.white.withValues(alpha: 0.86),
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: AppColors.primary,
                   fontWeight: FontWeight.w700,
                 ),
               ),
@@ -424,11 +403,9 @@ class _SidePanelState extends State<SidePanel> {
             height: 7,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              // 主色带上的页序点：当前页纯白，其余白 38%——不用灰，
-              // 灰点在彩色底上会发脏。
               color: active
-                  ? Colors.white
-                  : Colors.white.withValues(alpha: 0.45),
+                  ? AppColors.primary
+                  : theme.colorScheme.outlineVariant.withValues(alpha: 0.7),
             ),
           ),
         ),
@@ -448,7 +425,6 @@ class _SidePanelState extends State<SidePanel> {
         child: IconButton(
           padding: EdgeInsets.zero,
           iconSize: 20,
-          color: Colors.white,
           tooltip: tooltip,
           icon: Icon(icon),
           onPressed: onPressed,

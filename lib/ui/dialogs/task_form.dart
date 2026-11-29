@@ -313,7 +313,7 @@ class _DeadlineLabel extends StatelessWidget {
         else
           InkWell(
             onTap: onEditTime,
-            borderRadius: BorderRadius.circular(2),
+            borderRadius: BorderRadius.circular(6),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
               child: time,

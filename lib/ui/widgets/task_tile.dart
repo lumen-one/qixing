@@ -130,11 +130,11 @@ class TaskTile extends StatelessWidget {
       shape: highlight
           ? RoundedRectangleBorder(
               side: BorderSide(color: AppColors.primary, width: 1.6),
-              borderRadius: BorderRadius.circular(2),
+              borderRadius: BorderRadius.circular(14),
             )
           : null,
       child: InkWell(
-        borderRadius: BorderRadius.circular(2),
+        borderRadius: BorderRadius.circular(14),
         onTap: onTap,
         onLongPress: onLongPress,
         child: Padding(
@@ -331,7 +331,7 @@ class _Badge extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.14),
-        borderRadius: BorderRadius.circular(2),
+        borderRadius: BorderRadius.circular(999),
       ),
       child: Text(label,
           style: Theme.of(context).textTheme.bodySmall?.copyWith(color: color)),

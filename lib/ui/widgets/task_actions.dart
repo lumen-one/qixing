@@ -325,7 +325,7 @@ class _MenuTag extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
         decoration: BoxDecoration(
           color: AppColors.primary.withValues(alpha: 0.12),
-          borderRadius: BorderRadius.circular(2),
+          borderRadius: BorderRadius.circular(999),
         ),
         child: Text(label,
             style: Theme.of(context)

@@ -69,12 +69,18 @@ void main() {
       expect(AppColors.darkSurface, const Color(0xFF1E1B18));
     });
 
-    test('深色：弹窗 / sheet 用卡色，AppBar 是主色且不染种子', () {
+    test('深色：弹窗 / sheet 用卡色，AppBar 与纸同底、不染种子', () {
       final t = buildAppTheme(Brightness.dark);
-      expect(t.appBarTheme.backgroundColor, AppThemePreset.orange.primary);
+      expect(t.appBarTheme.backgroundColor, AppColors.darkSurface);
       expect(t.appBarTheme.surfaceTintColor, Colors.transparent);
       expect(t.dialogTheme.backgroundColor, AppColors.darkCard);
       expect(t.bottomSheetTheme.backgroundColor, AppColors.darkCard);
+    });
+
+    test('浅色：AppBar 也是纸色，不铺主色带', () {
+      final t = buildAppTheme(Brightness.light);
+      expect(t.appBarTheme.backgroundColor, AppColors.paper);
+      expect(t.appBarTheme.foregroundColor, AppColors.inkLight);
     });
 
     test('主色决定 filledButton 底色（预设正交于明暗）', () {

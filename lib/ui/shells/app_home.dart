@@ -184,7 +184,7 @@ class _AppHomeState extends State<AppHome> {
       key: _key(_itemKey(item)),
       padding: const EdgeInsets.fromLTRB(18, 22, 8, 4),
       child: InkWell(
-        borderRadius: BorderRadius.circular(2),
+        borderRadius: BorderRadius.circular(6),
         onTap: () => widget.onOpenIndex(item.month),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -231,7 +231,7 @@ class _AppHomeState extends State<AppHome> {
       padding: const EdgeInsets.fromLTRB(10, 10, 10, 6),
       decoration: BoxDecoration(
         color: AppColors.primary.withValues(alpha: dark ? 0.10 : 0.05),
-        borderRadius: BorderRadius.circular(2),
+        borderRadius: BorderRadius.circular(12),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -250,7 +250,7 @@ class _AppHomeState extends State<AppHome> {
           ),
           const SizedBox(height: 2),
           InkWell(
-            borderRadius: BorderRadius.circular(2),
+            borderRadius: BorderRadius.circular(6),
             onTap: () => widget.onOpenDetail(item.day),
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 4),
@@ -362,7 +362,7 @@ class _AppHomeState extends State<AppHome> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   InkWell(
-                    borderRadius: BorderRadius.circular(2),
+                    borderRadius: BorderRadius.circular(6),
                     onTap: item.notes.isEmpty ? null : toggle,
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,

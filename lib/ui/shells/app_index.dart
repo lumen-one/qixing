@@ -192,7 +192,7 @@ class _AppIndexState extends State<AppIndex> {
     return InkWell(
       key: ValueKey(
           'index-day-${date.year}-${date.month}-${date.day}'),
-      borderRadius: BorderRadius.circular(2),
+      borderRadius: BorderRadius.circular(8),
       onTap: enabled ? () => widget.onPickDay(date) : null,
       child: SizedBox(
         height: 46,

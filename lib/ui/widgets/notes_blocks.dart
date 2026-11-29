@@ -64,7 +64,7 @@ class NotesBlockView extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
           decoration: BoxDecoration(
             color: scheme.surfaceContainerHighest.withValues(alpha: 0.55),
-            borderRadius: BorderRadius.circular(2),
+            borderRadius: BorderRadius.circular(8),
           ),
           // 代码不折行：面板最窄 240，硬折会把缩进切断，横滑更接近原样
           child: SingleChildScrollView(

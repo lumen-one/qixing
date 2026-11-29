@@ -292,7 +292,7 @@ class _CreateFlowSheetState extends State<_CreateFlowSheet> {
               minimumSize: const Size.fromHeight(52),
               backgroundColor: AppColors.primary,
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(2),
+                borderRadius: BorderRadius.circular(16),
               ),
             ),
             child: const Text(

@@ -209,7 +209,7 @@ class _PlanOverlayState extends State<PlanOverlay> {
     final accent = AppColors.primary;
     return InkWell(
       onTap: () => widget.controller.showArrangeView(value),
-      borderRadius: BorderRadius.circular(2),
+      borderRadius: BorderRadius.circular(6),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 7),
         child: Container(
@@ -614,7 +614,7 @@ class _DayTimelineState extends State<_DayTimeline> {
                 decoration: BoxDecoration(
                   color: theme.colorScheme.surfaceContainerHighest
                       .withValues(alpha: 0.5),
-                  borderRadius: BorderRadius.circular(2),
+                  borderRadius: BorderRadius.circular(12),
                 ),
                 child: Text(
                   entry.title,
@@ -672,14 +672,14 @@ class _DayTimelineState extends State<_DayTimeline> {
       return Padding(
         padding: const EdgeInsets.only(top: 4),
         child: InkWell(
-          borderRadius: BorderRadius.circular(2),
+          borderRadius: BorderRadius.circular(12),
           onTap: _startAdding,
           child: Container(
             height: 44,
             decoration: BoxDecoration(
               border: Border.all(
                   color: theme.colorScheme.outlineVariant.withValues(alpha: 0.6)),
-              borderRadius: BorderRadius.circular(2),
+              borderRadius: BorderRadius.circular(12),
             ),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
@@ -703,7 +703,7 @@ class _DayTimelineState extends State<_DayTimeline> {
           padding: const EdgeInsets.fromLTRB(6, 4, 4, 4),
           decoration: BoxDecoration(
             border: Border.all(color: AppColors.primary.withValues(alpha: 0.5)),
-            borderRadius: BorderRadius.circular(2),
+            borderRadius: BorderRadius.circular(12),
           ),
           child: Row(
             children: [
@@ -808,7 +808,7 @@ class _DayTimelineState extends State<_DayTimeline> {
       decoration: BoxDecoration(
         border: Border.all(
             color: theme.colorScheme.outlineVariant.withValues(alpha: 0.6)),
-        borderRadius: BorderRadius.circular(2),
+        borderRadius: BorderRadius.circular(12),
       ),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxHeight: _candidateMaxHeight),
@@ -826,7 +826,7 @@ class _DayTimelineState extends State<_DayTimeline> {
             itemBuilder: (context, i) {
               final title = items[i];
               return InkWell(
-                borderRadius: BorderRadius.circular(2),
+                borderRadius: BorderRadius.circular(10),
                 onTap: () => _pickCandidate(title),
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(12, 9, 12, 9),
