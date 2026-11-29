@@ -4,6 +4,7 @@ import '../../domain/routine.dart';
 import '../app_controller.dart';
 import '../dialogs/routine_edit_dialog.dart';
 import '../theme.dart';
+import '../widgets/md_switch.dart';
 
 /// 设置页「周期任务（routines.md）」区：规则列表 + 新建按钮。
 /// 规则住在任务目录下的 routines.md（一条一个 frontmatter 条目），Obsidian
@@ -123,7 +124,7 @@ class _SettingsRoutinesSectionState extends State<SettingsRoutinesSection> {
         trailing: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Switch(
+            MdSwitch(
               value: r.enabled,
               onChanged: (v) => _c.setRoutineEnabled(r.id, v),
             ),

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../domain/task.dart';
 import '../theme.dart';
 import '../time_format.dart';
+import '../widgets/md_switch.dart';
 
 /// 一张表单快照：新建的第 2 页与『编辑』共用同一组字段。
 ///
@@ -256,7 +257,7 @@ class TaskFormBody extends StatelessWidget {
         // **只有时点提醒能开**：开始型一直摆；截止型只在无排序档摆——标准档的
         // 截止型走软提醒，这一行开了也没处用（§4.2）。
         if (value.alarmRowVisible(manualSort: manualSort))
-          SwitchListTile(
+          MdSwitchTile(
             contentPadding: EdgeInsets.zero,
             secondary: Icon(value.alarm
                 ? Icons.alarm_on_outlined

@@ -547,17 +547,8 @@ ThemeData buildAppTheme(Brightness brightness,
         borderRadius: BorderRadius.all(Radius.circular(2)),
       ),
     ),
-    // 开关是「选中态」，按 MD1 该用主色；强调色（A200）只留给 FAB。
-    // 原来用 accent，整页唯一的蓝开关在橙界面里非常跳。
-    switchTheme: SwitchThemeData(
-      thumbColor: WidgetStateProperty.resolveWith((states) =>
-          states.contains(WidgetState.selected) ? preset.primary : null),
-      trackColor: WidgetStateProperty.resolveWith((states) =>
-          states.contains(WidgetState.selected)
-              ? Color.alphaBlend(
-                  preset.primary.withValues(alpha: 0.42), surface)
-              : line),
-    ),
+    // 开关不在这里配：MD1 的轨道是 34×14 的细条，Material 的 `Switch` 尺寸写在
+    // 组件里，`switchTheme` 只改得了颜色。那一颗自绘在 `widgets/md_switch.dart`。
     progressIndicatorTheme: ProgressIndicatorThemeData(color: preset.primary),
     textSelectionTheme: TextSelectionThemeData(
       cursorColor: preset.primary,

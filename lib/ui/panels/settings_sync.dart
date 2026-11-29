@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../application/sync.dart';
 import '../app_controller.dart';
+import '../widgets/md_switch.dart';
 
 /// 设置页「同步」区（architecture.md §4.4）：主机/从机拓扑。
 ///
@@ -57,8 +58,8 @@ class _SettingsSyncSectionState extends State<SettingsSyncSection> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('形如 192.168.1.5:49872（冒号后是主机的 HTTP 端口）',
-                style: TextStyle(fontSize: 12)),
+            Text('形如 192.168.1.5:49872（冒号后是主机的 HTTP 端口）',
+                style: Theme.of(ctx).textTheme.bodySmall),
             const SizedBox(height: 8),
             TextField(
               controller: ctrl,
@@ -122,7 +123,7 @@ class _SettingsSyncSectionState extends State<SettingsSyncSection> {
               ],
             ),
           ),
-        SwitchListTile(
+        MdSwitchTile(
           secondary: const Icon(Icons.dns_outlined),
           title: const Text('当主机'),
           subtitle: Text(isHost && s.running
