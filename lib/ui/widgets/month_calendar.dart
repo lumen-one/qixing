@@ -308,9 +308,9 @@ class _DayCell extends StatelessWidget {
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   color: selected
-                      ? AppColors.primary
+                      ? AppColors.accent
                       : isToday
-                          ? AppColors.primary.withValues(alpha: 0.16)
+                          ? AppColors.accent.withValues(alpha: 0.16)
                           : null,
                 ),
                 child: Text(

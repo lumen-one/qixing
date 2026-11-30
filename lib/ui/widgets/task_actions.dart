@@ -250,7 +250,7 @@ Future<void> _showMenuSheet(
             ),
             for (final (label, icon, action) in entries)
               ListTile(
-                leading: Icon(icon, color: AppColors.primary),
+                leading: Icon(icon, color: AppColors.accent),
                 title: Text(label),
                 onTap: () async {
                   Navigator.of(ctx).pop();
@@ -286,7 +286,7 @@ class _SelectModeTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ListTile(
-        leading: Icon(Icons.checklist, color: AppColors.primary),
+        leading: Icon(Icons.checklist, color: AppColors.accent),
         title: const Text('多选'),
         onTap: onTap,
       );
@@ -324,14 +324,11 @@ class _MenuTag extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
         decoration: BoxDecoration(
-          color: AppColors.primary.withValues(alpha: 0.12),
+          color: AppColors.accent.withValues(alpha: 0.12),
           borderRadius: BorderRadius.circular(999),
         ),
         child: Text(label,
-            style: Theme.of(context)
-                .textTheme
-                .bodySmall
-                ?.copyWith(color: AppColors.primary)),
+            style: TextStyle(color: AppColors.accent, fontSize: 11.5)),
       );
 }
 

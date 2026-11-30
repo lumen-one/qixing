@@ -115,7 +115,7 @@ class _NotesPanelState extends State<NotesPanel> {
           child: Row(
             children: [
               Icon(Icons.menu_book_outlined,
-                  size: 16, color: AppColors.primary),
+                  size: 16, color: AppColors.accent),
               const SizedBox(width: 6),
               // 页名归面板头，这里不重复；只标"正在编辑"这个瞬时状态。
               if (_editing) Text('编辑中', style: theme.textTheme.labelMedium),

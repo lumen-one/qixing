@@ -253,7 +253,7 @@ class SelectionBar extends StatelessWidget {
             _ActionPill(
               icon: Icons.check,
               label: '${completable.length}',
-              color: AppColors.primary,
+              color: AppColors.accent,
               onTap: completable.isEmpty
                   ? null
                   : () => _complete(context, completable),
@@ -341,8 +341,9 @@ class _ActionPill extends StatelessWidget {
               const SizedBox(width: 4),
               Text(
                 label,
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                style: TextStyle(
                   color: color,
+                  fontSize: 12.5,
                   fontWeight: FontWeight.w700,
                 ),
               ),

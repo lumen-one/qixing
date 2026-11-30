@@ -91,7 +91,7 @@ class TodayPanel extends StatelessWidget {
         // ⓿ 挂起组：长期任务"正在做"（v0.17，决议 47）：无编号、置于本页最顶
         // （逾期组之上），组内可上下拖动调序；三档调度模式下都在。
         if (view.inProgress.isNotEmpty) ...[
-          _GroupHeader('挂起进行', color: AppColors.primary),
+          _GroupHeader('挂起进行', color: AppColors.accent),
           ReorderableListView(
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
@@ -118,7 +118,7 @@ class TodayPanel extends StatelessWidget {
             ],
           ),
         ],
-        // ① 逾期组：无编号、红置顶，完成/改期前不消失（决议 2）
+        // ① 逾期组：无编号、橙红置顶，完成/改期前不消失（决议 2）
         if (view.overdue.isNotEmpty) ...[
           _GroupHeader('逾期', color: AppColors.overdueFor(theme.brightness)),
           for (final t in view.overdue)
@@ -149,7 +149,7 @@ class TodayPanel extends StatelessWidget {
         ],
         // ③ 截止型组：插队件（栈式压顶）+ 调度序；拖把手插队
         if (combined.isNotEmpty)
-          _GroupHeader('截止型', color: AppColors.primary),
+          _GroupHeader('截止型', color: AppColors.accent),
         ReorderableListView(
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
@@ -193,8 +193,7 @@ class TodayPanel extends StatelessWidget {
         ],
         // ⑤ 被挑散件：弱化呈现、无编号（决议 25）
         if (view.picked != null) ...[
-          _GroupHeader('被挑散件',
-              color: Theme.of(context).colorScheme.onSurfaceVariant),
+          const _GroupHeader('被挑散件', color: Colors.blueGrey),
           TaskTile(
             controller: controller,
             task: view.picked!,
@@ -210,8 +209,7 @@ class TodayPanel extends StatelessWidget {
         // ⑥ 散件段（v1.27，仅无排序档）：池子里的三无散件整段铺在本页最底，
         // 不编号、弱化；拖动只改整理序（`pool_order`），与 ③ 的手动序是两套序号。
         if (view.loose.isNotEmpty) ...[
-          _GroupHeader('散件',
-              color: Theme.of(context).colorScheme.onSurfaceVariant),
+          const _GroupHeader('散件', color: Colors.blueGrey),
           ReorderableListView(
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
@@ -558,7 +556,7 @@ class _DailyNoteRowState extends State<_DailyNoteRow>
           animation: _flash,
           builder: (context, child) => DecoratedBox(
             decoration: BoxDecoration(
-              color: AppColors.primary.withValues(alpha: 0.14 * _flash.value),
+              color: AppColors.accent.withValues(alpha: 0.14 * _flash.value),
               borderRadius: BorderRadius.circular(6),
             ),
             child: child,
@@ -570,6 +568,7 @@ class _DailyNoteRowState extends State<_DailyNoteRow>
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: widget.theme.textTheme.bodyMedium?.copyWith(
+                fontSize: 13,
                 color: empty
                     ? widget.theme.colorScheme.onSurfaceVariant
                     : widget.theme.colorScheme.onSurface,

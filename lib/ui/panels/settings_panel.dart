@@ -11,7 +11,6 @@ import '../dialogs/work_time_dialog.dart';
 import '../panel_pages.dart';
 import '../theme.dart';
 import '../time_format.dart';
-import '../widgets/md_switch.dart';
 import '../widgets/option_bar.dart';
 import 'settings_permissions.dart';
 import 'settings_routines.dart';
@@ -137,7 +136,7 @@ class _SettingsPanelState extends State<SettingsPanel> {
 
         _SectionCard('周期任务', [
           SettingsRoutinesSection(controller: _c),
-          MdSwitchTile(
+          SwitchListTile(
             secondary: const Icon(Icons.view_list_outlined),
             title: const Text('在任务池计划段显示'),
             subtitle: const Text('按下一次发生日期插入计划段'),
@@ -202,7 +201,7 @@ class _SettingsPanelState extends State<SettingsPanel> {
           ),
         ),
         if (_c.caps.handleTuning)
-          MdSwitchTile(
+          SwitchListTile(
             secondary: const Icon(Icons.lock_outline),
             title: const Text('固定把手位置'),
             subtitle: const Text('上锁后把手不再跟着拖动上下移动；长按换边仍可用'),
@@ -210,7 +209,7 @@ class _SettingsPanelState extends State<SettingsPanel> {
             onChanged: (v) => _c.setHandleLocked(v),
           ),
         if (_c.caps.resizablePanel)
-          MdSwitchTile(
+          SwitchListTile(
             secondary: const Icon(Icons.lock_reset),
             title: const Text('固定侧边栏大小'),
             subtitle: const Text(
@@ -267,7 +266,7 @@ class _SettingsPanelState extends State<SettingsPanel> {
         // 『问重要度』（§7.0）：只在标准档出现——无排序档不跑公式，问了没处用。
         // 关掉时整个维度不参与：新建与编辑表单都不出现那一行，排序乘数取 1。
         if (s.scheduleMode == ScheduleMode.standard)
-          MdSwitchTile(
+          SwitchListTile(
             secondary: const Icon(Icons.priority_high),
             title: const Text('问重要度'),
             subtitle: const Text('新建多问一项 1–5，并把它当排序乘数；关掉时按 1 算'),
@@ -312,7 +311,7 @@ class _SettingsPanelState extends State<SettingsPanel> {
         // 这一段只管**新建的初值**与**响多久**——已有任务逐条改自己那颗开关，
         // 打开哪一件就闹哪一件。
         if (_c.caps.alarmChannel) ...[
-          MdSwitchTile(
+          SwitchListTile(
             secondary: const Icon(Icons.alarm),
             title: const Text('新任务默认开闹钟'),
             subtitle: const Text('只影响新建；已有任务逐条改。普通提醒本来就有声'),
@@ -342,7 +341,7 @@ class _SettingsPanelState extends State<SettingsPanel> {
         ),
         // 每日收尾（§7.2 / 决定卡 2026-11-26）：看的是今日页的编号条目，
         // 一件不剩就整天不响；它按设定时刻原样响，不吃上面那个通知时间段。
-        MdSwitchTile(
+        SwitchListTile(
           secondary: const Icon(Icons.checklist_outlined),
           title: const Text('每天提醒一次没做完的事'),
           subtitle: const Text('到点看今日清单还剩几件；一件不剩就不响'),
@@ -361,7 +360,7 @@ class _SettingsPanelState extends State<SettingsPanel> {
           ),
         // 每天一句话（决定卡 2026-11-28）：与收尾并排、可单独关；只在"今天还没写"
         // 时响。22:00 在默认通知时间段之外，与 18:00 收尾同款不吃时间段。
-        MdSwitchTile(
+        SwitchListTile(
           secondary: const Icon(Icons.edit_note_outlined),
           title: const Text('每天记一句'),
           subtitle: const Text('到点提醒写今天的一句话；写完就不响'),
@@ -442,7 +441,7 @@ class _SettingsPanelState extends State<SettingsPanel> {
       ];
 
   List<Widget> _pickSection(AppSettings s) => [
-        MdSwitchTile(
+        SwitchListTile(
           secondary: const Icon(Icons.shuffle),
           title: const Text('每天从散件段挑一件'),
           subtitle: const Text('附到今日清单尾部，不响提醒'),
@@ -475,7 +474,7 @@ class _SettingsPanelState extends State<SettingsPanel> {
       );
 
   List<Widget> _themeSection(AppSettings s) => [
-        // 明暗三选一（§8）：与配色预设正交——预设换主色与强调色，明暗换中性底。
+        // 明暗三选一（§8）：与强调色预设正交——预设换种子，明暗换中性底。
         // 默认跟随系统；切换立即生效（两个引擎都读同一份 settings.json）。
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
@@ -499,7 +498,7 @@ class _SettingsPanelState extends State<SettingsPanel> {
             ],
             // 选中只靠底色（§9 第 7 条）：默认那颗勾画在色点上，压掉的正
             // 是这个预设自己——色点本身就是标识，不必再叠一层。
-            swatch: (id) => AppThemePreset.fromId(id).primary,
+            swatch: (id) => AppThemePreset.fromId(id).seed,
             selected: s.themePreset,
             onChanged: (id) =>
                 _c.updateSettings(s.copyWith(themePreset: id)),
@@ -669,10 +668,8 @@ class _SectionCard extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.fromLTRB(6, 2, 6, 6),
             child: Text(title,
-                style: theme.textTheme.labelMedium?.copyWith(
-                    color: AppColors.primary,
-                    fontWeight: FontWeight.w500,
-                    letterSpacing: 1.0)),
+                style: theme.textTheme.labelLarge?.copyWith(
+                    color: AppColors.accent, fontWeight: FontWeight.w700)),
           ),
           Card(
             clipBehavior: Clip.antiAlias,

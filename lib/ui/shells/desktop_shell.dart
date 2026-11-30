@@ -106,8 +106,6 @@ class _DesktopShellState extends State<DesktopShell> {
     return ReminderListener(
       controller: controller,
       child: Scaffold(
-        // 顶栏与纸同色，左栏的面板头也是纸色——两者拼成一整块连续的纸面，
-        // 少一条纸色的缝（§6.10）。
         appBar: AppBar(
           title: const Text('启行'),
           actions: [
@@ -142,9 +140,7 @@ class _DesktopShellState extends State<DesktopShell> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Padding(
-                    // 左栏贴住窗口左边与顶栏：面板头与 AppBar 同色，拼成一块连续的
-                    // 纸面，少一条缝。常驻左栏本来就是抽屉的角色（§6.10）。
-                    padding: const EdgeInsets.fromLTRB(0, 0, 6, 8),
+                    padding: const EdgeInsets.fromLTRB(8, 8, 6, 8),
                     child: SizedBox(
                       width: desktopPanelWidth(size.width),
                       child: panel,

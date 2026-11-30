@@ -193,7 +193,7 @@ class _PlanOverlayState extends State<PlanOverlay> {
         padding: EdgeInsets.zero,
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
       ),
-      color: on ? AppColors.primary : theme.colorScheme.onSurfaceVariant,
+      color: on ? AppColors.accent : theme.colorScheme.onSurfaceVariant,
       icon: Icon(on ? Icons.repeat_on : Icons.repeat),
       onPressed: on ? _openRepeatSheet : _enableRepeat,
     );
@@ -206,7 +206,7 @@ class _PlanOverlayState extends State<PlanOverlay> {
   Widget _viewTab(
       ThemeData theme, ArrangeView value, String label) {
     final selected = widget.controller.arrangeView == value;
-    final accent = AppColors.primary;
+    final accent = AppColors.accent;
     return InkWell(
       onTap: () => widget.controller.showArrangeView(value),
       borderRadius: BorderRadius.circular(6),
@@ -239,7 +239,7 @@ class _PlanOverlayState extends State<PlanOverlay> {
   /// 标签是给桌面的：Windows 上横滑没有肌肉记忆，只有手势等于没有入口。
   Widget _tab(ThemeData theme, int i) {
     final selected = _index == i;
-    final accent = AppColors.primary;
+    final accent = AppColors.accent;
     return InkWell(
       onTap: () => _goTo(i),
       child: Container(
@@ -487,7 +487,7 @@ class _DayTimelineState extends State<_DayTimeline> {
   ///
   /// 它是**行间的分隔**，不是精确刻度——行距等距，游标只在跨过某一条时往前走一格。
   Widget _cursorRow(ThemeData theme) {
-    final accent = AppColors.primary;
+    final accent = AppColors.accent;
     return SizedBox(
       key: _nowKey,
       height: 24,
@@ -500,7 +500,8 @@ class _DayTimelineState extends State<_DayTimeline> {
             child: Text(
               clock24(_nowMinutes),
               textAlign: TextAlign.right,
-              style: theme.textTheme.bodySmall?.copyWith(
+              style: TextStyle(
+                fontSize: 10.5,
                 height: 1.2,
                 color: accent,
                 fontWeight: FontWeight.w700,
@@ -528,7 +529,8 @@ class _DayTimelineState extends State<_DayTimeline> {
             top: 4,
             child: Text(
               '现在',
-              style: theme.textTheme.bodySmall?.copyWith(
+              style: TextStyle(
+                fontSize: 10,
                 height: 1.2,
                 color: accent,
                 fontWeight: FontWeight.w700,
@@ -561,7 +563,7 @@ class _DayTimelineState extends State<_DayTimeline> {
             : hint;
     final line = theme.colorScheme.outlineVariant;
     // 游标以上的竖线用强调色：这一段是今天已经走完的部分（进度条的"已过"）。
-    final rail = beforeCursor ? AppColors.primary.withValues(alpha: 0.45) : line;
+    final rail = beforeCursor ? AppColors.accent.withValues(alpha: 0.45) : line;
     final isLast = index == entries.length - 1;
 
     final row = Stack(
@@ -702,7 +704,7 @@ class _DayTimelineState extends State<_DayTimeline> {
           margin: const EdgeInsets.only(top: 4),
           padding: const EdgeInsets.fromLTRB(6, 4, 4, 4),
           decoration: BoxDecoration(
-            border: Border.all(color: AppColors.primary.withValues(alpha: 0.5)),
+            border: Border.all(color: AppColors.accent.withValues(alpha: 0.5)),
             borderRadius: BorderRadius.circular(12),
           ),
           child: Row(
@@ -846,7 +848,7 @@ class _DayTimelineState extends State<_DayTimeline> {
                         Text(
                           '已排',
                           style: theme.textTheme.labelSmall
-                              ?.copyWith(color: AppColors.primary),
+                              ?.copyWith(color: AppColors.accent),
                         ),
                     ],
                   ),

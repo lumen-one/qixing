@@ -250,13 +250,13 @@ class _PoolPanelState extends State<PoolPanel> {
         margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
         shape: focused
             ? RoundedRectangleBorder(
-                side: BorderSide(color: AppColors.primary, width: 1.6),
+                side: BorderSide(color: AppColors.accent, width: 1.6),
                 borderRadius: BorderRadius.circular(14),
               )
             : null,
         child: ListTile(
           dense: true,
-          leading: Icon(Icons.repeat, size: 18, color: AppColors.primary),
+          leading: Icon(Icons.repeat, size: 18, color: AppColors.accent),
           title: Text(row.routine.title, maxLines: 1,
               overflow: TextOverflow.ellipsis),
           subtitle: Text(
@@ -264,8 +264,7 @@ class _PoolPanelState extends State<PoolPanel> {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
-          trailing: Text('例行',
-              style: Theme.of(context).textTheme.bodySmall),
+          trailing: const Text('例行', style: TextStyle(fontSize: 11.5)),
           onTap: () => widget.controller.focusRoutineInSettings(row.routine.id),
         ),
       );

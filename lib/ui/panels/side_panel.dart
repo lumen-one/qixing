@@ -143,13 +143,14 @@ class _SidePanelState extends State<SidePanel> {
             bottom: false,
             child: Column(
               children: [
-                // 面板头：页名 + 主线行 + 页序圆点，三行落在与正文同一张纸上
-                // （§8 / panels/README.md）。底色不铺主色带——面板很矮，一整块
-                // 主色压下来会把下面的清单挤成配角。
-                //
+                // 面板头：页名 + 翻页点 + 右端『设置』?（v1.24：隐私 / 关闭两颗
+                // 图标撤掉，见 §6.0）。
                 // 翻页 = **左右横滑**（PageView 自己的物理，v0.15）：横方向与列表的
                 // 纵向滚动正交，两边互不抢手，所以不再需要任何"重手势"。
                 // 圆点是页序指示，同时是可点的跳转靶。
+                // 页名与图标按钮一行；页序圆点回到自己独立的一行（v1.20 改回——
+                // 居中那排圆点是面板的"我在第几页"标识，用户觉得它好看，
+                // 省高度不值得）。
                 // 布局：`spaceBetween` 让页名贴左、设置贴右——**不用 Spacer**：
                 // Spacer 也是 flex:1，会和 Flexible 对半劈掉页名那份空间，窄面板
                 // （240dp 下限）上差 1dp 就被省略号截断（2026-10-16 实测，回归用例
@@ -323,7 +324,7 @@ class _SidePanelState extends State<SidePanel> {
             Icon(
               Icons.route,
               size: 14,
-              color: m == null ? hint.withValues(alpha: 0.7) : AppColors.primary,
+              color: m == null ? hint.withValues(alpha: 0.7) : AppColors.accent,
             ),
             const SizedBox(width: 5),
             Expanded(
@@ -341,7 +342,7 @@ class _SidePanelState extends State<SidePanel> {
               Text(
                 m.isAllDone ? '可归档' : m.progressText,
                 style: theme.textTheme.labelSmall?.copyWith(
-                  color: AppColors.primary,
+                  color: AppColors.accent,
                   fontWeight: FontWeight.w700,
                 ),
               ),
@@ -404,7 +405,7 @@ class _SidePanelState extends State<SidePanel> {
             decoration: BoxDecoration(
               shape: BoxShape.circle,
               color: active
-                  ? AppColors.primary
+                  ? AppColors.accent
                   : theme.colorScheme.outlineVariant.withValues(alpha: 0.7),
             ),
           ),
@@ -934,11 +935,11 @@ class _QuickNoteLayerState extends State<QuickNoteLayer>
         _justSent
             ? IconButton(
                 icon: Icon(Icons.check_circle_outline,
-                    color: AppColors.primary),
+                    color: AppColors.accent),
                 onPressed: null,
               )
             : IconButton(
-                icon: Icon(Icons.arrow_upward, color: AppColors.primary),
+                icon: Icon(Icons.arrow_upward, color: AppColors.accent),
                 onPressed: _submit,
               ),
         const SizedBox(width: 4),
@@ -971,10 +972,10 @@ class PanelOnboardDialog extends StatelessWidget {
           for (var i = 0; i < steps.length; i++)
             ListTile(
               leading: CircleAvatar(
-                backgroundColor: AppColors.primary.withValues(alpha: 0.15),
+                backgroundColor: AppColors.accent.withValues(alpha: 0.15),
                 child: Text('${i + 1}',
                     style: TextStyle(
-                        color: AppColors.primary, fontWeight: FontWeight.w800)),
+                        color: AppColors.accent, fontWeight: FontWeight.w800)),
               ),
               title: Text(steps[i].$2),
               subtitle: Text(steps[i].$3),
@@ -1272,7 +1273,7 @@ class _PanelCollapseEdgeState extends State<_PanelCollapseEdge> {
               width: 4,
               height: 36,
               decoration: BoxDecoration(
-                color: AppColors.primary.withValues(alpha: 0.55),
+                color: AppColors.accent.withValues(alpha: 0.55),
                 borderRadius: BorderRadius.circular(2),
               ),
             ),
@@ -1318,7 +1319,7 @@ class _PanelResizeEdge extends StatelessWidget {
               width: horizontal ? 4 : 36,
               height: horizontal ? 36 : 4,
               decoration: BoxDecoration(
-                color: AppColors.primary.withValues(alpha: 0.55),
+                color: AppColors.accent.withValues(alpha: 0.55),
                 borderRadius: BorderRadius.circular(2),
               ),
             ),

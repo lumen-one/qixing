@@ -11,7 +11,7 @@ import 'package:qixing/ui/theme.dart';
 
 /// 暗黑模式契约（ui-interaction.md §8 / §10 #20）：明暗三选一落
 /// `settings.json` 的 `theme_mode`，缺省跟随系统；枚举与 ThemeMode 映射在
-/// UI 层；语义色里逾期红与已完成蓝随明暗提亮，其余不变。
+/// UI 层；语义色里逾期橙红与已完成蓝随明暗提亮，其余不变。
 void main() {
   group('AppSettings.themeMode', () {
     test('默认跟随系统（老设置文件缺键即此值）', () {
@@ -69,33 +69,26 @@ void main() {
       expect(AppColors.darkSurface, const Color(0xFF1E1B18));
     });
 
-    test('深色：弹窗 / sheet 用卡色，AppBar 与纸同底、不染种子', () {
+    test('深色：AppBar 与 scaffold 同底、弹窗用卡色', () {
       final t = buildAppTheme(Brightness.dark);
       expect(t.appBarTheme.backgroundColor, AppColors.darkSurface);
-      expect(t.appBarTheme.surfaceTintColor, Colors.transparent);
       expect(t.dialogTheme.backgroundColor, AppColors.darkCard);
       expect(t.bottomSheetTheme.backgroundColor, AppColors.darkCard);
     });
 
-    test('浅色：AppBar 也是纸色，不铺主色带', () {
-      final t = buildAppTheme(Brightness.light);
-      expect(t.appBarTheme.backgroundColor, AppColors.paper);
-      expect(t.appBarTheme.foregroundColor, AppColors.inkLight);
-    });
-
-    test('主色决定 filledButton 底色（预设正交于明暗）', () {
+    test('强调色种子决定 filledButton 底色（预设正交于明暗）', () {
       // backgroundColor 在这个 Flutter 版本是 WidgetStateMapper，取 any 态的值。
       Color? btnBg(ThemeData t) => t.filledButtonTheme.style?.backgroundColor
           ?.resolve(const <WidgetState>{});
-      final light = buildAppTheme(Brightness.light, preset: AppThemePreset.indigo);
-      final dark = buildAppTheme(Brightness.dark, preset: AppThemePreset.indigo);
-      expect(btnBg(light), AppThemePreset.indigo.primary);
-      expect(btnBg(dark), AppThemePreset.indigo.primary);
+      final light = buildAppTheme(Brightness.light, preset: AppThemePreset.ink);
+      final dark = buildAppTheme(Brightness.dark, preset: AppThemePreset.ink);
+      expect(btnBg(light), AppThemePreset.ink.seed);
+      expect(btnBg(dark), AppThemePreset.ink.seed);
     });
   });
 
-  group('语义色（§8：不随预设变，逾期红随明暗提亮）', () {
-    test('逾期红：浅色原值、暗色提亮变体', () {
+  group('语义色（§8：不随预设变，逾期橙红随明暗提亮）', () {
+    test('逾期橙红：浅色原值、暗色提亮变体', () {
       expect(AppColors.overdueFor(Brightness.light), AppColors.overdue);
       expect(AppColors.overdueFor(Brightness.dark), AppColors.overdueOnDark);
       expect(AppColors.overdueOnDark, isNot(AppColors.overdue));
@@ -110,22 +103,21 @@ void main() {
           expect(dots.start, isNot(dots.done), reason: '$tag 开始与完成撞色');
           expect(dots.deadline, isNot(dots.done), reason: '$tag 截止与完成撞色');
           // 点色是独立色板：种子受"按钮托白字"的对比约束，拿来当点会丢掉明度梯度。
-          expect(dots.start, isNot(preset.primary), reason: '$tag 开始色取了种子');
-          expect(dots.deadline, isNot(preset.primary), reason: '$tag 截止色取了种子');
+          expect(dots.start, isNot(preset.seed), reason: '$tag 开始色取了种子');
+          expect(dots.deadline, isNot(preset.seed), reason: '$tag 截止色取了种子');
         }
       }
       expect(AppThemePreset.orange.dotsFor(Brightness.light).done,
           CalendarDotColors.doneLight);
-      expect(AppThemePreset.indigo.dotsFor(Brightness.dark).done,
+      expect(AppThemePreset.plum.dotsFor(Brightness.dark).done,
           CalendarDotColors.doneDark);
     });
 
     test('切预设时日历点色板跟着换', () {
       addTearDown(() => AppColors.applyPreset(AppThemePreset.orange));
-      AppColors.applyPreset(AppThemePreset.teal);
-      expect(AppColors.primary, AppThemePreset.teal.primary);
-      expect(AppColors.accent, AppThemePreset.teal.accent);
-      expect(AppColors.preset, AppThemePreset.teal);
+      AppColors.applyPreset(AppThemePreset.moss);
+      expect(AppColors.accent, AppThemePreset.moss.seed);
+      expect(AppColors.preset, AppThemePreset.moss);
     });
 
     test('时间徽标橙不随明暗变（暗底对比度已达标）', () {

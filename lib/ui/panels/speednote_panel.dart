@@ -393,7 +393,7 @@ class _SpeedNoteOverlayState extends State<SpeedNoteOverlay> {
         enabled: enabled,
         leading: Icon(icon,
             color: enabled
-                ? AppColors.primary
+                ? AppColors.accent
                 : Theme.of(ctx).disabledColor),
         title: Text(label),
         onTap: enabled ? () => Navigator.of(ctx).pop(value) : null,
@@ -602,7 +602,7 @@ class _SpeedNoteOverlayState extends State<SpeedNoteOverlay> {
                 overflow: TextOverflow.ellipsis,
                 style: theme.textTheme.labelSmall?.copyWith(
                   color: active
-                      ? AppColors.primary
+                      ? AppColors.accent
                       : (h.level > 1
                           ? scheme.onSurfaceVariant.withValues(alpha: 0.8)
                           : scheme.onSurfaceVariant),
@@ -760,7 +760,7 @@ class _SpeedNoteOverlayState extends State<SpeedNoteOverlay> {
       key: _headingKeys.putIfAbsent(h.line, () => GlobalKey()),
       decoration: BoxDecoration(
         color: flashing
-            ? AppColors.primary.withValues(alpha: 0.10)
+            ? AppColors.accent.withValues(alpha: 0.10)
             : Colors.transparent,
         borderRadius: BorderRadius.circular(6),
       ),
@@ -830,7 +830,8 @@ class _SpeedNoteOverlayState extends State<SpeedNoteOverlay> {
           minLines: null,
           textAlignVertical: TextAlignVertical.top,
           keyboardType: TextInputType.multiline,
-          style: theme.textTheme.bodyMedium?.copyWith(height: 1.6),
+          style: (theme.textTheme.bodyMedium ?? const TextStyle(fontSize: 14))
+              .copyWith(height: 1.6),
           decoration: const InputDecoration(
             border: InputBorder.none,
             isDense: true,
@@ -909,7 +910,6 @@ class _HeadingTextController extends TextEditingController {
     required bool withComposing,
   }) {
     final base = style ?? const TextStyle();
-    final type = Theme.of(context).textTheme;
     final text = this.text;
     if (text.isEmpty) return TextSpan(style: base, text: '');
 
@@ -924,7 +924,7 @@ class _HeadingTextController extends TextEditingController {
     for (final line in text.split('\n')) {
       final end = start + line.length;
       final level = _levelOf(line);
-      final lineStyle = _styleFor(type, base, level);
+      final lineStyle = _styleFor(base, level);
       _emit(spans, text, start, end, lineStyle, composing);
       if (end < text.length) {
         spans.add(TextSpan(text: '\n', style: lineStyle));
@@ -941,15 +941,19 @@ class _HeadingTextController extends TextEditingController {
     return m == null ? 0 : m.group(1)!.length;
   }
 
-  /// 档位读展示态的同一处（[notesHeadingStyle]）：编辑里看到的字号与收起后
-  /// 读到的是同一号，存盘前后不会跳。
-  static TextStyle _styleFor(TextTheme type, TextStyle base, int level) {
+  static TextStyle _styleFor(TextStyle base, int level) {
     if (level == 0) return base;
-    final head = notesHeadingStyle(type, level);
+    final size = base.fontSize ?? 14;
+    final scale = switch (level) {
+      1 => 1.45,
+      2 => 1.28,
+      3 => 1.14,
+      _ => 1.0,
+    };
     return base.copyWith(
-      fontSize: head.fontSize,
-      fontWeight: head.fontWeight,
-      height: head.height,
+      fontSize: size * scale,
+      fontWeight: level <= 3 ? FontWeight.w700 : FontWeight.w600,
+      height: 1.4,
     );
   }
 

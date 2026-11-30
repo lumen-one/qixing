@@ -4,7 +4,6 @@ import '../../domain/routine.dart';
 import '../app_controller.dart';
 import '../dialogs/routine_edit_dialog.dart';
 import '../theme.dart';
-import '../widgets/md_switch.dart';
 
 /// 设置页「周期任务（routines.md）」区：规则列表 + 新建按钮。
 /// 规则住在任务目录下的 routines.md（一条一个 frontmatter 条目），Obsidian
@@ -108,15 +107,13 @@ class _SettingsRoutinesSectionState extends State<SettingsRoutinesSection> {
       margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
       decoration: highlighted
           ? BoxDecoration(
-              color: AppColors.primary.withValues(alpha: 0.10),
+              color: AppColors.accent.withValues(alpha: 0.10),
               borderRadius: BorderRadius.circular(12),
             )
           : null,
       child: ListTile(
         leading: Icon(Icons.repeat,
-            color: r.enabled
-                ? AppColors.primary
-                : Theme.of(context).disabledColor),
+            color: r.enabled ? AppColors.accent : Colors.blueGrey),
         title: Text(r.title,
             style: TextStyle(
                 color: r.enabled ? null : Theme.of(context).disabledColor)),
@@ -124,7 +121,7 @@ class _SettingsRoutinesSectionState extends State<SettingsRoutinesSection> {
         trailing: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            MdSwitch(
+            Switch(
               value: r.enabled,
               onChanged: (v) => _c.setRoutineEnabled(r.id, v),
             ),

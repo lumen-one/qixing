@@ -210,7 +210,7 @@ class _RecordPanelState extends State<RecordPanel> {
   /// 等着"在日历上重新拖一次"的那一行。横幅本身就是当前模式的全部提示：
   /// 日历照旧画着色带，拖选高亮照旧跟手，用户不用学第二套手势。
   Widget _rangePickBanner(ThemeData theme) {
-    final accent = AppColors.primary;
+    final accent = AppColors.accent;
     return Container(
       height: 28,
       margin: const EdgeInsets.fromLTRB(8, 0, 8, 2),
@@ -239,7 +239,7 @@ class _RecordPanelState extends State<RecordPanel> {
               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               visualDensity: VisualDensity.compact,
             ),
-            child: Text('取消', style: theme.textTheme.bodySmall),
+            child: const Text('取消', style: TextStyle(fontSize: 12)),
           ),
         ],
       ),
@@ -430,7 +430,7 @@ class _RecordPanelState extends State<RecordPanel> {
             height: layout.dateH - 4,
             child: DecoratedBox(
               decoration: BoxDecoration(
-                color: AppColors.primary.withValues(alpha: 0.22),
+                color: AppColors.accent.withValues(alpha: 0.22),
                 borderRadius: BorderRadius.circular(999),
               ),
             ),
@@ -458,14 +458,15 @@ class _RecordPanelState extends State<RecordPanel> {
             decoration: BoxDecoration(
               shape: BoxShape.circle,
               color: selected
-                  ? AppColors.primary
+                  ? AppColors.accent
                   : isToday
-                      ? AppColors.primary.withValues(alpha: 0.16)
+                      ? AppColors.accent.withValues(alpha: 0.16)
                       : null,
             ),
             child: Text(
               '${day.day}',
               style: theme.textTheme.bodySmall?.copyWith(
+                fontSize: 11.5,
                 fontWeight: isToday || selected ? FontWeight.w700 : null,
                 color: selected ? theme.colorScheme.onPrimary : null,
               ),
@@ -595,7 +596,7 @@ class _RecordPanelState extends State<RecordPanel> {
                         child: DecoratedBox(
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
-                            color: AppColors.primary.withValues(alpha: 0.85),
+                            color: AppColors.accent.withValues(alpha: 0.85),
                           ),
                         ),
                       ),
@@ -608,7 +609,7 @@ class _RecordPanelState extends State<RecordPanel> {
                 '$month 月',
                 style: theme.textTheme.bodySmall?.copyWith(
                   fontWeight: isNow || written ? FontWeight.w600 : null,
-                  color: isNow ? AppColors.primary : null,
+                  color: isNow ? AppColors.accent : null,
                 ),
               ),
             ),

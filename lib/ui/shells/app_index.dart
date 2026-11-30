@@ -72,6 +72,7 @@ class _AppIndexState extends State<AppIndex> {
                   Text(
                     '${monthLabel(_month)} · ${data.noteDays} 天',
                     style: theme.textTheme.labelMedium?.copyWith(
+                      fontSize: 11,
                       fontWeight: FontWeight.w600,
                       color: muted,
                     ),
@@ -121,6 +122,7 @@ class _AppIndexState extends State<AppIndex> {
               child: Text(
                 label,
                 style: theme.textTheme.bodySmall?.copyWith(
+                  fontSize: 11,
                   color: muted,
                 ),
               ),
@@ -208,7 +210,7 @@ class _AppIndexState extends State<AppIndex> {
                     ? BoxDecoration(
                         shape: BoxShape.circle,
                         border: Border.all(
-                          color: AppColors.primary.withValues(alpha: 0.55),
+                          color: AppColors.accent.withValues(alpha: 0.55),
                         ),
                       )
                     : null,
@@ -232,7 +234,7 @@ class _AppIndexState extends State<AppIndex> {
                     width: 4,
                     height: 4,
                     decoration: BoxDecoration(
-                      color: AppColors.primary,
+                      color: AppColors.accent,
                       shape: BoxShape.circle,
                     ),
                   ),

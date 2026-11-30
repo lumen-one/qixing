@@ -105,7 +105,7 @@ class _BranchBoardState extends State<BranchBoard> {
                         ? Icons.folder_outlined
                         : Icons.folder_open_outlined,
                     size: 18,
-                    color: AppColors.primary,
+                    color: AppColors.accent,
                   ),
                   const SizedBox(width: 7),
                   Expanded(
@@ -122,7 +122,7 @@ class _BranchBoardState extends State<BranchBoard> {
                       '$done/${rows.length}',
                       style: theme.textTheme.labelSmall?.copyWith(
                         color: allDone
-                            ? AppColors.primary
+                            ? AppColors.accent
                             : theme.colorScheme.onSurfaceVariant,
                         fontWeight:
                             allDone ? FontWeight.w700 : FontWeight.w600,
@@ -384,7 +384,7 @@ class _BranchBoardState extends State<BranchBoard> {
             padding: const EdgeInsets.fromLTRB(8, 0, 4, 0),
             decoration: BoxDecoration(
               border:
-                  Border.all(color: AppColors.primary.withValues(alpha: 0.5)),
+                  Border.all(color: AppColors.accent.withValues(alpha: 0.5)),
               borderRadius: BorderRadius.circular(10),
             ),
             child: Row(
@@ -478,7 +478,7 @@ class _BranchBoardState extends State<BranchBoard> {
               ),
             ),
             if (here)
-              Icon(Icons.check, size: 14, color: AppColors.primary)
+              Icon(Icons.check, size: 14, color: AppColors.accent)
             else if (elsewhere.isNotEmpty)
               Text(
                 elsewhere.first,
@@ -561,13 +561,13 @@ class _BranchBoardState extends State<BranchBoard> {
       margin: const EdgeInsets.only(top: 2),
       padding: const EdgeInsets.fromLTRB(10, 0, 4, 0),
       decoration: BoxDecoration(
-        border: Border.all(color: AppColors.primary.withValues(alpha: 0.5)),
+        border: Border.all(color: AppColors.accent.withValues(alpha: 0.5)),
         borderRadius: BorderRadius.circular(12),
       ),
       child: Row(
         children: [
           Icon(Icons.create_new_folder_outlined,
-              size: 17, color: AppColors.primary),
+              size: 17, color: AppColors.accent),
           const SizedBox(width: 6),
           Expanded(
             child: TextField(

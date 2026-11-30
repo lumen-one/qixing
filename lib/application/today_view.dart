@@ -23,7 +23,7 @@ class TodayView {
   /// 下都在），也不进任务池（`buildPoolView` 同规则隐藏）。
   final List<Task> inProgress;
 
-  /// ① 过截止未完成：红徽标置顶，完成/改期前不消失（决议 2）。
+  /// ① 过截止未完成：橙红徽标置顶，完成/改期前不消失（决议 2）。
   final List<Task> overdue;
 
   /// ② 今天到点的开始型任务（时间升序，组内不可拖）。

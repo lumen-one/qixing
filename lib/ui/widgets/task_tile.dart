@@ -6,11 +6,6 @@ import '../app_controller.dart';
 import '../theme.dart';
 import '../time_format.dart';
 
-/// 清单行的标题字号。**六档之外的唯一一处半档**（ui-interaction.md §8）：
-/// 240dp 的行上左边有编号、右边有时间签，16 比 15 少吃一个字（长标题提早出省略号），
-/// 14 又压不住右侧那一签。它只属于这一种行，别推广到别处。
-const double listTitleSize = 15;
-
 String _two(int n) => n.toString().padLeft(2, '0');
 
 bool _sameDay(DateTime a, DateTime b) =>
@@ -61,7 +56,7 @@ enum TileTrail {
 /// 备注弱化、右端一签报时间（§8）。
 ///
 /// 右端只有一签：今日清单给时刻、任务池给日期。颜色取日历那套点色板
-/// （开始型与例行 = 开始色，截止型 = 截止色），逾期件整条转逾期红——
+/// （开始型与例行 = 开始色，截止型 = 截止色），逾期件整条转逾期橙红——
 /// 同一件事在日历格子与清单行上同色，人才认得出是同一种"开始"或"截止"。
 class TaskTile extends StatelessWidget {
   final AppController controller;
@@ -123,13 +118,13 @@ class TaskTile extends StatelessWidget {
     return Card(
       margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
       color: selected
-          ? AppColors.primary.withValues(alpha: 0.10)
+          ? AppColors.accent.withValues(alpha: 0.10)
           : dimmed
               ? theme.cardTheme.color?.withValues(alpha: 0.55)
               : null,
       shape: highlight
           ? RoundedRectangleBorder(
-              side: BorderSide(color: AppColors.primary, width: 1.6),
+              side: BorderSide(color: AppColors.accent, width: 1.6),
               borderRadius: BorderRadius.circular(14),
             )
           : null,
@@ -155,7 +150,7 @@ class TaskTile extends StatelessWidget {
                 _Dot(color: AppColors.overdueFor(theme.brightness)),
                 const SizedBox(width: 8),
               ] else if (dimmed) ...[
-                _Dot(color: theme.colorScheme.onSurfaceVariant),
+                const _Dot(color: Colors.blueGrey),
                 const SizedBox(width: 8),
               ],
               Expanded(
@@ -170,7 +165,7 @@ class TaskTile extends StatelessWidget {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: theme.textTheme.titleMedium
-                                ?.copyWith(fontSize: listTitleSize),
+                                ?.copyWith(fontSize: 15),
                           ),
                         ),
                         ..._badges(theme, metric),
@@ -226,7 +221,8 @@ class TaskTile extends StatelessWidget {
         const SizedBox(width: 5),
         Text(
           label,
-          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+          style: TextStyle(
+            fontSize: 12,
             color: color,
             fontWeight: FontWeight.w600,
             // 等宽数字：各行时间才竖着对得齐（列表里最容易被读的一列）。
@@ -250,11 +246,7 @@ class TaskTile extends StatelessWidget {
         _Badge(label: '裕度告急', color: AppColors.overdueFor(theme.brightness)),
       ];
     }
-    if (snoozed) {
-      return [
-        _Badge(label: '已推迟', color: theme.colorScheme.onSurfaceVariant),
-      ];
-    }
+    if (snoozed) return [const _Badge(label: '已推迟', color: Colors.blueGrey)];
     // 工时与『插队』不进列表行（决议见 2026-10-28 卡片）：插队由位置表达，
     // 工时在编辑表单里看（无排序档不看工时，编辑里也没有那一行）。
     return const [];
@@ -290,10 +282,10 @@ class _SelectMark extends StatelessWidget {
       height: 22,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: selected ? AppColors.primary : Colors.transparent,
+        color: selected ? AppColors.accent : Colors.transparent,
         border: Border.all(
           color: selected
-              ? AppColors.primary
+              ? AppColors.accent
               : theme.colorScheme.outlineVariant,
           width: 1.6,
         ),
@@ -333,8 +325,7 @@ class _Badge extends StatelessWidget {
         color: color.withValues(alpha: 0.14),
         borderRadius: BorderRadius.circular(999),
       ),
-      child: Text(label,
-          style: Theme.of(context).textTheme.bodySmall?.copyWith(color: color)),
+      child: Text(label, style: TextStyle(color: color, fontSize: 11.5)),
     );
   }
 }

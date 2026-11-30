@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import '../../domain/routine.dart';
 import '../theme.dart';
 import '../time_format.dart';
-import '../widgets/md_switch.dart';
 import 'time_pick.dart';
 
 /// 周期任务规则的创建/编辑对话框（ui-interaction.md §9 第 2 条、决议 10/23）。
@@ -115,7 +114,7 @@ class _RoutineEditDialogState extends State<_RoutineEditDialog> {
               ),
             ],
             const SizedBox(height: 6),
-            MdSwitchTile(
+            SwitchListTile(
               contentPadding: EdgeInsets.zero,
               title: const Text('指定时刻'),
               subtitle: Text(_time == null
@@ -142,7 +141,7 @@ class _RoutineEditDialogState extends State<_RoutineEditDialog> {
                   },
                 ),
               ),
-            MdSwitchTile(
+            SwitchListTile(
               contentPadding: EdgeInsets.zero,
               title: const Text('到点提醒'),
               subtitle: Text(_time == null
@@ -156,8 +155,7 @@ class _RoutineEditDialogState extends State<_RoutineEditDialog> {
             if (_error != null) ...[
               const SizedBox(height: 8),
               Text(_error!,
-                  style: theme.textTheme.bodySmall
-                      ?.copyWith(color: theme.colorScheme.error)),
+                  style: TextStyle(color: theme.colorScheme.error, fontSize: 12)),
             ],
           ],
         ),
@@ -219,4 +217,4 @@ String routineSubtitle(BuildContext context, Routine r) {
 }
 
 /// 规则行的强调色（预设切换后仍可读）。
-Color routineAccent() => AppColors.primary;
+Color routineAccent() => AppColors.accent;
