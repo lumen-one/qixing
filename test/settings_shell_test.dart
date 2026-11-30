@@ -7,7 +7,9 @@ import 'package:qixing/domain/time_context.dart';
 import 'package:qixing/repository/memory_task_repository.dart';
 import 'package:qixing/scheduler/slack_scheduler.dart';
 import 'package:qixing/ui/app_controller.dart';
+import 'package:qixing/ui/app_surface.dart';
 import 'package:qixing/ui/panels/settings_panel.dart';
+import 'package:qixing/ui/theme.dart';
 
 /// 设置页按**壳能力表**裁剪（ui-interaction.md §9 开头）。
 ///
@@ -24,6 +26,7 @@ void main() {
     Size size = const Size(900, 4000),
     FolderPickerPort? picker,
     Future<({String version, String build})?> Function()? appVersionReader,
+    ThemeData? theme,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1.0;
@@ -42,6 +45,7 @@ void main() {
       folderPicker: picker,
     )..appVersionReader = appVersionReader;
     await tester.pumpWidget(MaterialApp(
+      theme: theme,
       home: Scaffold(body: SettingsPanel(controller: controller)),
     ));
     await tester.pumpAndSettle();
@@ -91,6 +95,37 @@ void main() {
     }
     // 灵感是分区标题，也与页名 chip 同名，所以只要求存在。
     expect(find.text('灵感'), findsWidgets);
+  });
+
+  testWidgets('视觉：分区标题、列表行与卡片跟首页同族', (tester) async {
+    final appTheme = buildAppTheme(Brightness.light);
+    await pumpSettings(
+      tester,
+      caps: ShellCapabilities.overlayShell,
+      theme: appTheme,
+    );
+
+    final sectionTitle = tester.widget<Text>(find.text('主题'));
+    expect(sectionTitle.style?.fontSize, 18);
+    expect(sectionTitle.style?.fontWeight, FontWeight.w700);
+    expect(sectionTitle.style?.color, appTheme.colorScheme.onSurface);
+
+    final section = find.byKey(const ValueKey('settings-section-主题'));
+    final card = tester.widget<Container>(section);
+    final decoration = card.decoration! as BoxDecoration;
+    expect(decoration.color, AppSurface.card(appTheme));
+    expect(decoration.borderRadius, BorderRadius.circular(18));
+    expect(decoration.border?.top.width, 1);
+    expect(decoration.boxShadow, AppSurface.cardShadow(appTheme));
+
+    final tileTheme = tester.widget<ListTileTheme>(find.descendant(
+      of: section,
+      matching: find.byType(ListTileTheme),
+    ));
+    expect(tileTheme.data.titleTextStyle?.fontSize, 15);
+    expect(tileTheme.data.titleTextStyle?.fontWeight, FontWeight.w500);
+    expect(tileTheme.data.subtitleTextStyle?.fontSize, 13);
+    expect(tileTheme.data.subtitleTextStyle?.color, AppSurface.muted(appTheme));
   });
 
   testWidgets('悬浮壳：这几行都在，副标题仍是"拖动把手展开"', (tester) async {

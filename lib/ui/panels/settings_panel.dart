@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../../application/settings.dart';
 import '../../domain/schedule.dart';
 import '../app_controller.dart';
+import '../app_surface.dart';
 import '../dialogs/settings_notes_path_dialog.dart';
 import '../dialogs/settings_windows_dialog.dart';
 import '../dialogs/time_pick.dart';
@@ -117,7 +118,7 @@ class _SettingsPanelState extends State<SettingsPanel> {
     final s = _c.settings;
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 40),
+      padding: const EdgeInsets.fromLTRB(14, 10, 14, 48),
       children: [
         // 权限只对"贴屏悬浮壳"有意义：桌面窗口不需要悬浮窗/精确闹钟/电池白名单，
         // 插座本身也是"默认已授予"（§9 开头那张能力表）。
@@ -171,8 +172,8 @@ class _SettingsPanelState extends State<SettingsPanel> {
         // 在 .gtd/ 里留下没人认领的副本，留着只会让目录越滚越大。
         ListTile(
           leading: const Icon(Icons.cleaning_services_outlined),
-          title: const Text('整理内核属性文件'),
-          subtitle: const Text('删掉与任务行对不上的副本，不动任务与回收站'),
+          title: const Text('清理无用的任务属性文件'),
+          subtitle: const Text('删除不再属于任何任务的属性文件，不影响任务与回收站'),
           onTap: () => _pruneKernelFiles(context),
         ),
       ];
@@ -625,16 +626,15 @@ class _SettingsPanelState extends State<SettingsPanel> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('整理内核属性文件？'),
-        content: const Text('只删与任何任务行都对不上的那份副本（工作强度、优先级这类'
-            '属性会跟着消失）；任务本身和回收站都不动。'),
+        title: const Text('清理无用的任务属性文件？'),
+        content: const Text('将删除不再属于任何任务的属性文件；任务本身和回收站不受影响。'),
         actions: [
           TextButton(
               onPressed: () => Navigator.of(ctx).pop(false),
               child: const Text('取消')),
           FilledButton(
               onPressed: () => Navigator.of(ctx).pop(true),
-              child: const Text('整理')),
+              child: const Text('清理')),
         ],
       ),
     );
@@ -642,15 +642,13 @@ class _SettingsPanelState extends State<SettingsPanel> {
     final removed = await _c.pruneKernelFiles();
     if (!context.mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text(removed == 0 ? '没有需要整理的副本' : '已删掉 $removed 份副本'),
+      content: Text(removed == 0 ? '没有需要清理的文件' : '已清理 $removed 个文件'),
     ));
   }
 }
 
-/// 分区 = 橙色小标题 + 一张装着本区所有行的 Card。
-///
-/// 改卡片化的理由：设置页有八个区、三十来行，原来全平铺成一条长列表，只靠
-/// 橙色标题分段——滚起来分不清哪几行属于哪一区。卡片让"区"成为看得见的块。
+/// 分区与首页的阅读卡同族：正文色标题、18dp 圆角、细描边与极淡影。
+/// 列表字重只在这里收口，不改全局主题，也不碰选项格子的既有排版。
 class _SectionCard extends StatelessWidget {
   final String title;
   final List<Widget> children;
@@ -660,22 +658,60 @@ class _SectionCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final muted = AppSurface.muted(theme);
     return Padding(
       padding: const EdgeInsets.only(bottom: 14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(6, 2, 6, 6),
-            child: Text(title,
-                style: theme.textTheme.labelLarge?.copyWith(
-                    color: AppColors.accent, fontWeight: FontWeight.w700)),
+            padding: const EdgeInsets.fromLTRB(6, 2, 6, 8),
+            child: Text(
+              title,
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+                color: theme.colorScheme.onSurface,
+              ),
+            ),
           ),
-          Card(
-            clipBehavior: Clip.antiAlias,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: children,
+          Container(
+            key: ValueKey('settings-section-$title'),
+            decoration: BoxDecoration(
+              color: AppSurface.card(theme),
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: AppSurface.edge(theme)),
+              boxShadow: AppSurface.cardShadow(theme),
+            ),
+            child: Material(
+              color: Colors.transparent,
+              borderRadius: BorderRadius.circular(18),
+              clipBehavior: Clip.antiAlias,
+              child: ListTileTheme(
+                data: ListTileThemeData(
+                  contentPadding:
+                      const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                  horizontalTitleGap: 12,
+                  minLeadingWidth: 24,
+                  iconColor: muted,
+                  textColor: theme.colorScheme.onSurface,
+                  titleTextStyle: theme.textTheme.bodyLarge?.copyWith(
+                    fontSize: 15,
+                    height: 1.35,
+                    fontWeight: FontWeight.w500,
+                    color: theme.colorScheme.onSurface,
+                  ),
+                  subtitleTextStyle: theme.textTheme.bodySmall?.copyWith(
+                    fontSize: 13,
+                    height: 1.45,
+                    color: muted,
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: children,
+                ),
+              ),
             ),
           ),
         ],

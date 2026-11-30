@@ -393,8 +393,18 @@ void main() {
     expect(find.text('启行'), findsOneWidget);
     await tester.tap(find.byTooltip('设置'));
     await tester.pumpAndSettle();
-    expect(find.text('整理内核属性文件'), findsOneWidget);
-    expect(find.text('设置'), findsOneWidget);
+    final title = tester.widget<Text>(find.text('设置'));
+    expect(title.style?.fontSize, 28);
+    expect(title.style?.fontWeight, FontWeight.w700);
+    expect(title.style?.letterSpacing, 2);
+    final cleanup = find.text('清理无用的任务属性文件');
+    await tester.scrollUntilVisible(
+      cleanup,
+      240,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    expect(cleanup, findsOneWidget);
 
     await tester.tap(find.byTooltip('返回'));
     await tester.pumpAndSettle();

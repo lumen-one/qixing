@@ -183,7 +183,7 @@ class _SettingsSyncSectionState extends State<SettingsSyncSection> {
                 Expanded(
                   child: Text(
                     '${s.conflicts.length} 个文件两端都改过：主机版本已生效，'
-                    '你的版本存在任务目录 .gtd/conflicts/，请人工收拾',
+                    '你的版本已存到任务目录的冲突文件夹，请手动处理',
                     style: theme.textTheme.bodySmall,
                   ),
                 ),
@@ -193,8 +193,8 @@ class _SettingsSyncSectionState extends State<SettingsSyncSection> {
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
           child: Text(
-            '同步范围：tasks.md、routines.md、.gtd/<任务id>.md；'
-            '回收站、流水、设置不跨设备。接入状态不记忆，重开应用需重新连接。',
+            '同步任务、周期规则与任务属性；回收站、记录和设置不跨设备。'
+            '接入状态不记忆，重开应用需重新连接。',
             style: theme.textTheme.bodySmall,
           ),
         ),

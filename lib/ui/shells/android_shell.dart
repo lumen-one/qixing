@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../app_controller.dart';
+import '../app_surface.dart';
 import '../../domain/task.dart';
 import '../panels/settings_panel.dart';
 import '../widgets/reminder_listener.dart';
@@ -189,8 +190,22 @@ class _AndroidShellState extends State<AndroidShell>
           ),
         );
       case _AppScreen.settings:
+        final theme = Theme.of(context);
         return AppBar(
-          title: const Text('设置'),
+          backgroundColor: AppSurface.page(theme),
+          surfaceTintColor: Colors.transparent,
+          elevation: 0,
+          scrolledUnderElevation: 0,
+          titleSpacing: 0,
+          title: Text(
+            '设置',
+            style: TextStyle(
+              fontSize: 28,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 2,
+              color: theme.colorScheme.onSurface,
+            ),
+          ),
           automaticallyImplyLeading: false,
           leading: IconButton(
             tooltip: '返回',

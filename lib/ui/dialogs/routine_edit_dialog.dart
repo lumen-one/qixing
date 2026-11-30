@@ -145,7 +145,7 @@ class _RoutineEditDialogState extends State<_RoutineEditDialog> {
               contentPadding: EdgeInsets.zero,
               title: const Text('到点提醒'),
               subtitle: Text(_time == null
-                  ? '先指定时刻才能响（决议 18：时点性提醒）'
+                  ? '先指定时刻才能开启提醒'
                   : '到点响一次；可选闹钟模式（全屏 + 持续响铃）'),
               value: _remind,
               onChanged: _time == null
