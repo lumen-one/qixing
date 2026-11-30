@@ -21,7 +21,7 @@
 | 6.13 速记（灵感页下拉 → 标签页便签） | [speednote.md](speednote.md) |
 | 6.14 回收站（已完成页下拉 → 回收站覆盖页） | [trash.md](trash.md) |
 | 6.15 记录页（主线覆盖页的第 2 页，独立于主线） | [record.md](record.md) |
-| 6.16 App 四屏（首页时间流 / 当天详情 / 索引 / 设置） | [app-home.md](app-home.md) |
+| 6.16 App 四屏（首页 / 当天详情 / 月度回顾 / 设置） | [app-home.md](app-home.md) |
 | 过渡时长（面板内每处动画的毫秒数） | 本页 |
 
 ## 跨页共用：页序、默认页、面板头

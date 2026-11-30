@@ -554,7 +554,7 @@ class MarkdownTaskRepository implements TaskRepository { /* … */ }
 lib/ui/
 ├── shells/       android_shell.dart / desktop_shell.dart /
 │                 app_home.dart / app_day.dart / app_index.dart
-│                 （App 四屏的首页 / 当天详情 / 索引；设置屏复用 settings_panel.dart）
+│                 （App 四屏的首页 / 当天详情 / 月度回顾；设置屏复用 settings_panel.dart）
 │                 ← 返回键、状态栏、窗口标题栏……平台差异全在这
 ├── panels/       today_panel.dart / notes_panel.dart /
 │                 pool_panel.dart / completed_panel.dart（已完成页）/
@@ -579,7 +579,7 @@ lib/ui/
 └── theme.dart    主题预设（默认橙）+ 明暗三选一（跟随系统/浅色/深黑，§8）
 ```
 
-安卓壳（应用内形态）：**首页时间流为主体**（四屏：首页 / 当天详情 / 索引 / 设置，见
+安卓壳（应用内形态）：**首页为主体**（四屏：首页 / 当天详情 / 月度回顾 / 设置，见
 [App 四屏](panels/app-home.md)）。App 内没有自己的一套把手与滑出面板，也没有第二套
 清单入口——**侧边栏只有系统级那一套**。**系统级悬浮面板** = 原生
 `OverlayHandleService`（SYSTEM_ALERT_WINDOW + 前台服务 + 第二个 Flutter 引擎）：
