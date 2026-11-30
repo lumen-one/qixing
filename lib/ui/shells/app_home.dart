@@ -4,6 +4,7 @@ import '../../application/timeline.dart';
 import '../../application/today_view.dart' show dayMark;
 import '../../domain/logbook.dart';
 import '../app_controller.dart';
+import '../app_surface.dart';
 import '../theme.dart';
 import '../widgets/inline_note.dart';
 import '../app_format.dart';
@@ -152,44 +153,6 @@ class _AppHomeState extends State<AppHome> {
 
   bool get _dark => Theme.of(context).brightness == Brightness.dark;
 
-  Color _page(ThemeData t) => t.scaffoldBackgroundColor;
-
-  Color _card(ThemeData t) => t.cardTheme.color ?? t.colorScheme.surface;
-
-  /// 本月大卡：比页底浅一档，比卡片低一格（浅色下 55% 白叠在纸上）。
-  Color _bigCard(ThemeData t) =>
-      Color.alphaBlend(_card(t).withValues(alpha: 0.55), _page(t));
-
-  /// 卡片描边：从卡片色往正文色压一点点，换主题、换明暗都跟着走。
-  Color _edge(ThemeData t) =>
-      Color.alphaBlend(t.colorScheme.onSurface.withValues(alpha: 0.08), _card(t));
-
-  /// 发丝线与竖轴。比描边淡，压在页底上。
-  Color _hair(ThemeData t) => t.colorScheme.onSurface
-      .withValues(alpha: _dark ? 0.16 : 0.11);
-
-  Color _muted(ThemeData t) => t.colorScheme.onSurfaceVariant;
-
-  List<BoxShadow>? _cardShadow() => _dark
-      ? null
-      : const [
-          BoxShadow(
-            color: Color(0x0D46321E),
-            blurRadius: 6,
-            offset: Offset(0, 1),
-          ),
-        ];
-
-  List<BoxShadow>? _bigShadow() => _dark
-      ? null
-      : const [
-          BoxShadow(
-            color: Color(0x1246321E),
-            blurRadius: 24,
-            offset: Offset(0, 6),
-          ),
-        ];
-
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
@@ -277,11 +240,11 @@ class _AppHomeState extends State<AppHome> {
       margin: const EdgeInsets.fromLTRB(14, 8, 14, 18),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: _bigCard(theme),
+        color: AppSurface.bigCard(theme),
         borderRadius: BorderRadius.circular(26),
         // 暗色下大卡只比页底亮一点，描一道很淡的边才看得出是一张卡。
-        border: _dark ? Border.all(color: _edge(theme)) : null,
-        boxShadow: _bigShadow(),
+        border: _dark ? Border.all(color: AppSurface.edge(theme)) : null,
+        boxShadow: AppSurface.bigShadow(theme),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -308,13 +271,13 @@ class _AppHomeState extends State<AppHome> {
 
   Widget _goalCard(ThemeData theme, TimelineMonthCard item) {
     final accent = AppColors.accent;
-    final muted = _muted(theme);
+    final muted = AppSurface.muted(theme);
     final written = item.goal.isNotEmpty;
     return Container(
       decoration: BoxDecoration(
-        color: _card(theme),
+        color: AppSurface.card(theme),
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: _edge(theme)),
+        border: Border.all(color: AppSurface.edge(theme)),
       ),
       child: Material(
         color: Colors.transparent,
@@ -408,7 +371,7 @@ class _AppHomeState extends State<AppHome> {
         child: Stack(
           children: [
             Positioned.fill(
-              child: ColoredBox(color: _hair(theme).withValues(alpha: 0.5)),
+              child: ColoredBox(color: AppSurface.hair(theme).withValues(alpha: 0.5)),
             ),
             Positioned.fill(
               child: Align(
@@ -427,15 +390,14 @@ class _AppHomeState extends State<AppHome> {
   }
 
   Widget _todayCard(ThemeData theme, TimelineToday today) {
-    final muted = _muted(theme);
+    final muted = AppSurface.muted(theme);
     final accent = AppColors.accent;
     final total = today.completed + today.remaining;
     final strong = theme.colorScheme.onSurface;
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Color.alphaBlend(accent.withValues(alpha: _dark ? 0.08 : 0.09),
-            _card(theme)),
+        color: AppSurface.tint(theme),
         borderRadius: BorderRadius.circular(18),
       ),
       child: Column(
@@ -460,7 +422,7 @@ class _AppHomeState extends State<AppHome> {
             onSave: (text) => _c.setDailyNote(today.day, text),
           ),
           const SizedBox(height: 8),
-          Container(height: 1, color: _hair(theme).withValues(alpha: 0.7)),
+          Container(height: 1, color: AppSurface.hair(theme).withValues(alpha: 0.7)),
           const SizedBox(height: 8),
           InkWell(
             borderRadius: BorderRadius.circular(6),
@@ -527,7 +489,7 @@ class _AppHomeState extends State<AppHome> {
   // -------------------------------------------------------------- 近期活动
 
   Widget _activityHeader(ThemeData theme) {
-    final muted = _muted(theme);
+    final muted = AppSurface.muted(theme);
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
       child: Row(
@@ -565,7 +527,7 @@ class _AppHomeState extends State<AppHome> {
         Text(
           label,
           style: theme.textTheme.bodySmall
-              ?.copyWith(fontSize: 12, color: _muted(theme)),
+              ?.copyWith(fontSize: 12, color: AppSurface.muted(theme)),
         ),
       ],
     );
@@ -582,7 +544,7 @@ class _AppHomeState extends State<AppHome> {
           top: 20,
           bottom: 20,
           width: 2,
-          child: ColoredBox(color: _hair(theme).withValues(alpha: 0.55)),
+          child: ColoredBox(color: AppSurface.hair(theme).withValues(alpha: 0.55)),
         ),
         Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -613,11 +575,11 @@ class _AppHomeState extends State<AppHome> {
           child: DecoratedBox(
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: _page(theme),
+              color: AppSurface.page(theme),
               border: Border.all(
                 color: hasRecord
                     ? AppColors.accent
-                    : _muted(theme).withValues(alpha: 0.55),
+                    : AppSurface.muted(theme).withValues(alpha: 0.55),
                 width: hasRecord ? 3 : 2,
               ),
             ),
@@ -628,7 +590,7 @@ class _AppHomeState extends State<AppHome> {
   }
 
   Widget _segmentItem(ThemeData theme, TimelineSegment item) {
-    final muted = _muted(theme);
+    final muted = AppSurface.muted(theme);
     final key = _itemKey(item);
     final expanded = _expanded.contains(key);
     final hasRows = item.hasRows;
@@ -718,16 +680,16 @@ class _AppHomeState extends State<AppHome> {
     final card = hasWords
         ? Container(
             decoration: BoxDecoration(
-              color: _card(theme),
+              color: AppSurface.card(theme),
               borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: _edge(theme)),
-              boxShadow: _cardShadow(),
+              border: Border.all(color: AppSurface.edge(theme)),
+              boxShadow: AppSurface.cardShadow(theme),
             ),
             clipBehavior: Clip.antiAlias,
             child: Material(color: Colors.transparent, child: body),
           )
         : CustomPaint(
-            painter: _DashedBorderPainter(color: _hair(theme), radius: 18),
+            painter: DashedBorderPainter(color: AppSurface.hair(theme), radius: 18),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(18),
               child: Material(color: Colors.transparent, child: body),
@@ -766,7 +728,7 @@ class _AppHomeState extends State<AppHome> {
         constraints: const BoxConstraints(minHeight: 46),
         padding: const EdgeInsets.fromLTRB(16, 6, 12, 6),
         decoration: BoxDecoration(
-          border: Border(top: BorderSide(color: _hair(theme), width: 1)),
+          border: Border(top: BorderSide(color: AppSurface.hair(theme), width: 1)),
         ),
         child: Row(
           children: [
@@ -807,7 +769,7 @@ class _AppHomeState extends State<AppHome> {
   }
 
   Widget _dayItem(ThemeData theme, TimelineDay item) {
-    final muted = _muted(theme);
+    final muted = AppSurface.muted(theme);
     // 日行同一条判据：写了日签才铺卡片色；只有完成件时是虚线框。
     final hasWords = item.note.isNotEmpty;
     final inner = Padding(
@@ -843,10 +805,10 @@ class _AppHomeState extends State<AppHome> {
         ? Container(
             constraints: const BoxConstraints(minHeight: 48),
             decoration: BoxDecoration(
-              color: _card(theme),
+              color: AppSurface.card(theme),
               borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: _edge(theme)),
-              boxShadow: _cardShadow(),
+              border: Border.all(color: AppSurface.edge(theme)),
+              boxShadow: AppSurface.cardShadow(theme),
             ),
             child: Material(
               color: Colors.transparent,
@@ -859,7 +821,7 @@ class _AppHomeState extends State<AppHome> {
             ),
           )
         : CustomPaint(
-            painter: _DashedBorderPainter(color: _hair(theme), radius: 18),
+            painter: DashedBorderPainter(color: AppSurface.hair(theme), radius: 18),
             child: ConstrainedBox(
               constraints: const BoxConstraints(minHeight: 48),
               child: ClipRRect(
@@ -902,13 +864,13 @@ class _AppHomeState extends State<AppHome> {
   // ------------------------------------------------------------------ 往月
 
   Widget _monthDivider(ThemeData theme, TimelineMonthDivider item) {
-    final muted = _muted(theme);
+    final muted = AppSurface.muted(theme);
     return Padding(
       key: _key(_itemKey(item)),
       padding: const EdgeInsets.only(top: 12),
       child: Material(
         // 铺页底色：把竖线在这一段挡住，读起来像翻到上一章。
-        color: _page(theme),
+        color: AppSurface.page(theme),
         child: InkWell(
           onTap: () => widget.onOpenIndex(item.month),
           child: Padding(
@@ -927,7 +889,7 @@ class _AppHomeState extends State<AppHome> {
                     ),
                     const SizedBox(width: 12),
                     Expanded(
-                      child: Container(height: 1, color: _hair(theme)),
+                      child: Container(height: 1, color: AppSurface.hair(theme)),
                     ),
                   ],
                 ),
@@ -937,9 +899,9 @@ class _AppHomeState extends State<AppHome> {
                     child: Container(
                       padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
                       decoration: BoxDecoration(
-                        color: _card(theme),
+                        color: AppSurface.card(theme),
                         borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: _edge(theme)),
+                        border: Border.all(color: AppSurface.edge(theme)),
                       ),
                       child: Row(
                         children: [
@@ -996,37 +958,4 @@ class _AppHomeState extends State<AppHome> {
       ),
     );
   }
-}
-
-/// 虚线圆角框：段内一条记录都没有时，段卡本身画成这样（`app-home.md`『首页』）。
-class _DashedBorderPainter extends CustomPainter {
-  final Color color;
-  final double radius;
-
-  const _DashedBorderPainter({required this.color, required this.radius});
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1;
-    final path = Path()
-      ..addRRect(RRect.fromRectAndRadius(
-        Offset.zero & size,
-        Radius.circular(radius),
-      ));
-    for (final metric in path.computeMetrics()) {
-      var at = 0.0;
-      while (at < metric.length) {
-        final end = (at + 5).clamp(0.0, metric.length);
-        canvas.drawPath(metric.extractPath(at, end), paint);
-        at = end + 4;
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _DashedBorderPainter old) =>
-      old.color != color || old.radius != radius;
 }
