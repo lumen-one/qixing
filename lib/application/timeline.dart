@@ -11,9 +11,9 @@ import 'today_view.dart';
 /// - 首页第一条恒为 [TimelineMonthCard]：本月 + 目标 + 今天；
 /// - **段按结束日落位**；`end >= 今天` 且 `start <= 今天` 的段是"进行中"，排在本月卡
 ///   之后、本月其余条目之前，**不占任何月份分隔**；
-/// - **今天永远不进段**：段内日签列表与段卡数字都不含今天；
-/// - **段里的日签只归段管**：段内那天的日签不进日行，也不进任何计数；
-/// - **日行只给有内容的天**：有段外日签，或当天有完成件；两者都没有就跳过；今天不出日行；
+/// - **今天永远不进段**：段内的行与段卡数字都不含今天；
+/// - **段里的日签与完成件都归段管**：段内那天的字与完成的件都进段卡的行，不出日行；
+/// - **日行只给段外有内容的天**：有段外日签，或当天有完成件；两者都没有就跳过；今天不出日行；
 /// - **往月靠 [TimelineMonthDivider]**：出现条件是那个月有日行、有段卡、或写了目标；
 /// - 未来数据（未来日签、未来开始的段）不进食间流，也不进月度回顾。
 
@@ -72,7 +72,7 @@ class TimelineToday {
   });
 }
 
-/// 历史日行：日期 + 完成数 + 日签正文（段内那天的正文归段卡，这里为空串）。
+/// 历史日行：日期 + 完成数 + 日签正文。段覆盖的日子不出日行。
 class TimelineDay extends TimelineItem {
   final DateTime day;
   final String note;
@@ -90,7 +90,9 @@ class TimelineDay extends TimelineItem {
   DateTime get date => day;
 }
 
-/// 段内的一条日签：那天的字，加那天的完成件数（段卡的行要报"完成 N 件"）。
+/// 段内的一天：那天的字，加那天的完成件数（行上要报"完成 N 件"）。
+///
+/// 只有完成件、没写日签的那天也在列表里——[text] 为空串，行上只显示日期与件数。
 class SegmentNote {
   final DateTime day;
   final String text;
@@ -107,7 +109,8 @@ class SegmentNote {
 class TimelineSegment extends TimelineItem {
   final LogSegment segment;
 
-  /// 段内日签，**不含今天、不含未来**；展示顺序是最近的在前。
+  /// 段内的行：**不含今天、不含未来**，展示顺序是最近的在前。日签与完成件都在这里，
+  /// 只有完成件的那天 text 是空串。
   final List<SegmentNote> notes;
 
   final bool ongoing;
@@ -123,10 +126,16 @@ class TimelineSegment extends TimelineItem {
     required this.sortDate,
   });
 
+  /// 行数（展开后是几行）。段卡头右侧的 `共 N 天` 用它。
   int get count => notes.length;
 
-  /// 圆点粗细与虚线框都只看这一个：这一段里有没有写下来的字。
-  bool get hasNotes => notes.isNotEmpty;
+  /// 有没有可展开的行；没有就不给折叠箭头，头右侧改 `暂无记录`。
+  bool get hasRows => notes.isNotEmpty;
+
+  /// 卡片画成白卡还是虚线框：这一段有没有写下来的字（段正文、日签）。
+  /// 只有完成件不算字——圆点粗细、卡片深浅、虚线框都只看这一个。
+  bool get hasWords =>
+      segment.text.trim().isNotEmpty || notes.any((n) => n.text.isNotEmpty);
 
   @override
   DateTime get date => sortDate;
@@ -223,22 +232,32 @@ Timeline buildTimeline({
     completedByDay[day] = (completedByDay[day] ?? 0) + 1;
   }
 
+  final noteByDay = <DateTime, DailyNote>{};
+  for (final note in book.dailyNotes) {
+    if (note.text.isEmpty || note.day.isAfter(today)) continue;
+    noteByDay[dayOf(note.day)] = note;
+  }
+
   // 已开始的段（未来开始的整段不出现）。进行中 = 今天还在这段里。
+  // 段内的行 = 那天有日签，或那天有完成件；今天永远不进段。
   final placed = <_PlacedSegment>[];
   for (final segment in segments) {
     if (segment.start.isAfter(today)) continue;
     final ongoing = !segment.end.isBefore(today);
     final lastVisible = ongoing ? yesterday : segment.end;
+    final days = <DateTime>{
+      for (final day in noteByDay.keys)
+        if (!day.isBefore(segment.start) && !day.isAfter(lastVisible)) day,
+      for (final day in completedByDay.keys)
+        if (!day.isBefore(segment.start) && !day.isAfter(lastVisible)) day,
+    };
     final notes = <SegmentNote>[
-      for (final note in book.dailyNotes)
-        if (note.text.isNotEmpty &&
-            !note.day.isBefore(segment.start) &&
-            !note.day.isAfter(lastVisible))
-          SegmentNote(
-            day: dayOf(note.day),
-            text: note.text,
-            completed: completedByDay[dayOf(note.day)] ?? 0,
-          ),
+      for (final day in days)
+        SegmentNote(
+          day: day,
+          text: noteByDay[day]?.text ?? '',
+          completed: completedByDay[day] ?? 0,
+        ),
     ]..sort((a, b) => b.day.compareTo(a.day));
     placed.add(_PlacedSegment(
       segment: segment,
@@ -255,12 +274,6 @@ Timeline buildTimeline({
     return false;
   }
 
-  final noteByDay = <DateTime, DailyNote>{};
-  for (final note in book.dailyNotes) {
-    if (note.text.isEmpty || note.day.isAfter(today)) continue;
-    noteByDay[dayOf(note.day)] = note;
-  }
-
   // 节容器：月首日 → 节。
   final sections = <DateTime, _Section>{};
   _Section sectionOf(DateTime day) {
@@ -268,20 +281,17 @@ Timeline buildTimeline({
     return sections.putIfAbsent(month, () => _Section(month));
   }
 
-  // 日行：今天以前，有段外日签或完成件。**完成件不受段限制**——段卡只列日签，
-  // 把段内那天的完成件一起藏掉，那些活就没有第二处能看见。
+  // 日行：今天以前、**段外**有日签或完成件。段覆盖的日子由段卡接管，这里不再出。
   final dayRows = <DateTime>{
     for (final day in noteByDay.keys)
       if (day.isBefore(today) && !inSegment(day)) day,
     for (final day in completedByDay.keys)
-      if (day.isBefore(today)) day,
+      if (day.isBefore(today) && !inSegment(day)) day,
   };
   for (final day in dayRows) {
-    final covered = inSegment(day);
     sectionOf(day).entries.add(TimelineDay(
           day: day,
-          // 段内那天的日签归段卡：日行只报完成数，别把同一句显示两遍。
-          note: covered ? '' : (noteByDay[day]?.text ?? ''),
+          note: noteByDay[day]?.text ?? '',
           completed: completedByDay[day] ?? 0,
         ));
   }

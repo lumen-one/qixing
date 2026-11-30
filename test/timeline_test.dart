@@ -101,13 +101,14 @@ void main() {
     final item = t.items.whereType<TimelineSegment>().single;
     expect(item.segment.end, DateTime(2026, 11, 22));
     expect(item.count, 1);
-    expect(item.hasNotes, isTrue);
+    expect(item.hasRows, isTrue);
+    expect(item.hasWords, isTrue);
     expect(item.notes.single.text, '路上');
     expect(item.ongoing, isFalse);
     expect(t.items.whereType<TimelineDay>(), isEmpty);
   });
 
-  test('段内日签行带着那天的完成件数', () {
+  test('段内日签行带着那天的完成件数；那天的完成件不再另出行', () {
     final t = build(
       book(
         segments: [segment(11, 20, 11, 22, '三天在外面')],
@@ -117,18 +118,50 @@ void main() {
     );
     final item = t.items.whereType<TimelineSegment>().single;
     expect(item.notes.single.completed, 1);
-    // 段内那天的完成件仍单独出行（段卡只列日签）。
-    final row = t.items.whereType<TimelineDay>().single;
-    expect(row.day, DateTime(2026, 11, 21));
-    expect(row.completed, 1);
-    expect(row.note, '', reason: '段内那句归段卡，日行不重复显示');
+    expect(item.notes.single.text, '路上');
+    expect(t.items.whereType<TimelineDay>(), isEmpty,
+        reason: '段覆盖的日子由段卡接管，不再单独出行');
   });
 
-  test('段内零条日签：hasNotes false，圆点画成灰细环', () {
-    final t = build(book(segments: [segment(11, 20, 11, 21, '只圈了日期')]));
+  test('段内只有完成件的那天也进段卡：有行可展开，但没有字仍是虚线卡', () {
+    final t = build(
+      book(segments: [segment(11, 20, 11, 22)]),
+      tasks: [done(11, 20), done(11, 22)],
+    );
     final item = t.items.whereType<TimelineSegment>().single;
-    expect(item.count, 0);
-    expect(item.hasNotes, isFalse);
+    expect(item.count, 2);
+    expect(item.notes.map((n) => n.day),
+        [DateTime(2026, 11, 22), DateTime(2026, 11, 20)]);
+    expect(item.notes.every((n) => n.text.isEmpty), isTrue);
+    expect(item.hasRows, isTrue);
+    expect(item.hasWords, isFalse, reason: '完成件不算字');
+    expect(t.items.whereType<TimelineDay>(), isEmpty);
+  });
+
+  test('段内一天内容都没有：无行可展开，白卡只看那段写没写字', () {
+    final blank = build(book(segments: [segment(11, 20, 11, 21)]));
+    final a = blank.items.whereType<TimelineSegment>().single;
+    expect(a.count, 0);
+    expect(a.hasRows, isFalse);
+    expect(a.hasWords, isFalse, reason: '一个字没写：虚线卡 + 灰细环');
+
+    final written =
+        build(book(segments: [segment(11, 20, 11, 21, '只圈了日期')]));
+    final b = written.items.whereType<TimelineSegment>().single;
+    expect(b.count, 0);
+    expect(b.hasRows, isFalse);
+    expect(b.hasWords, isTrue, reason: '段正文写了字：白卡 + 橙环');
+  });
+
+  test('段外只有完成件的那天仍出日行', () {
+    final t = build(
+      book(segments: [segment(11, 20, 11, 22)]),
+      tasks: [done(11, 25)],
+    );
+    final row = t.items.whereType<TimelineDay>().single;
+    expect(row.day, DateTime(2026, 11, 25));
+    expect(row.completed, 1);
+    expect(row.note, '');
   });
 
   test('进行中的段：排在本月卡之后、本月条目之前，标 ongoing、不含今天', () {

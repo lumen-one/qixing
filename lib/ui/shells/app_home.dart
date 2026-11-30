@@ -119,11 +119,11 @@ class _AppHomeState extends State<AppHome> {
     final segment = timeline.segmentCovering(day);
     if (segment != null) {
       final segKey = _itemKey(segment);
-      final hasNote = segment.notes.any((n) => isSameDay(n.day, day));
-      if (hasNote && !_expanded.contains(segKey)) {
+      final hasRow = segment.notes.any((n) => isSameDay(n.day, day));
+      if (hasRow && !_expanded.contains(segKey)) {
         setState(() => _expanded.add(segKey));
       }
-      _scrollToKey(hasNote ? _segmentNoteKey(segment, day) : segKey);
+      _scrollToKey(hasRow ? _segmentNoteKey(segment, day) : segKey);
       return;
     }
 
@@ -631,10 +631,11 @@ class _AppHomeState extends State<AppHome> {
     final muted = _muted(theme);
     final key = _itemKey(item);
     final expanded = _expanded.contains(key);
-    final hasNotes = item.hasNotes;
+    final hasRows = item.hasRows;
+    final hasWords = item.hasWords;
 
     void toggle() {
-      if (!hasNotes) return;
+      if (!hasRows) return;
       setState(() {
         if (expanded) {
           _expanded.remove(key);
@@ -680,25 +681,41 @@ class _AppHomeState extends State<AppHome> {
           const SizedBox(width: 8),
           Padding(
             padding: const EdgeInsets.only(top: 2),
-            child: Row(
-              children: [
-                if (hasNotes)
-                  Text(
-                    '共 ${item.count} 条',
+            child: hasRows
+                ? Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        '共 ${item.count} 天',
+                        style: theme.textTheme.bodySmall
+                            ?.copyWith(fontSize: 12, color: muted),
+                      ),
+                      Icon(expanded ? Icons.expand_less : Icons.expand_more,
+                          size: 18, color: muted),
+                    ],
+                  )
+                : Text(
+                    '暂无记录',
                     style: theme.textTheme.bodySmall
                         ?.copyWith(fontSize: 12, color: muted),
                   ),
-                if (hasNotes)
-                  Icon(expanded ? Icons.expand_less : Icons.expand_more,
-                      size: 18, color: muted),
-              ],
-            ),
           ),
         ],
       ),
     );
 
-    final card = hasNotes
+    final body = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        InkWell(onTap: hasRows ? toggle : null, child: head),
+        if (expanded)
+          for (final note in item.notes)
+            _segmentNote(theme, item, note, muted),
+      ],
+    );
+
+    // 深浅只认"有没有写下来的字"：完成件不算字，所以只干完几件的段仍是虚线卡。
+    final card = hasWords
         ? Container(
             decoration: BoxDecoration(
               color: _card(theme),
@@ -707,40 +724,13 @@ class _AppHomeState extends State<AppHome> {
               boxShadow: _cardShadow(),
             ),
             clipBehavior: Clip.antiAlias,
-            child: Material(
-              color: Colors.transparent,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Material(
-                    color: Colors.transparent,
-                    child: InkWell(onTap: toggle, child: head),
-                  ),
-                  if (expanded)
-                    for (final note in item.notes)
-                      _segmentNote(theme, item, note, muted),
-                ],
-              ),
-            ),
+            child: Material(color: Colors.transparent, child: body),
           )
         : CustomPaint(
-            painter: _DashedBorderPainter(
-              color: _hair(theme),
-              radius: 18,
-            ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(child: head),
-                Padding(
-                  padding: const EdgeInsets.only(top: 16, right: 16),
-                  child: Text(
-                    '暂无记录',
-                    style: theme.textTheme.bodySmall
-                        ?.copyWith(fontSize: 12, color: muted),
-                  ),
-                ),
-              ],
+            painter: _DashedBorderPainter(color: _hair(theme), radius: 18),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(18),
+              child: Material(color: Colors.transparent, child: body),
             ),
           );
 
@@ -750,7 +740,7 @@ class _AppHomeState extends State<AppHome> {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _gutter(theme, hasRecord: hasNotes),
+          _gutter(theme, hasRecord: hasWords),
           Expanded(
             child: Padding(
               padding: const EdgeInsets.only(right: 14),
@@ -762,7 +752,7 @@ class _AppHomeState extends State<AppHome> {
     );
   }
 
-  /// 段内的一天：小方点 + 日期与完成数 + 一句正文（如果有）。
+  /// 段内的一天：小圆点 + 日期与完成数 + 一句正文（那天写过日签才有）。
   Widget _segmentNote(
     ThemeData theme,
     TimelineSegment item,
@@ -818,63 +808,84 @@ class _AppHomeState extends State<AppHome> {
 
   Widget _dayItem(ThemeData theme, TimelineDay item) {
     final muted = _muted(theme);
+    // 日行同一条判据：写了日签才铺卡片色；只有完成件时是虚线框。
+    final hasWords = item.note.isNotEmpty;
+    final inner = Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 14, 8),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(
+                  _dayLine(item.day, item.completed),
+                  style: theme.textTheme.bodyMedium?.copyWith(fontSize: 15),
+                ),
+                if (hasWords)
+                  Text(
+                    item.note,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodySmall
+                        ?.copyWith(fontSize: 14, color: muted),
+                  ),
+              ],
+            ),
+          ),
+          Icon(Icons.chevron_right, size: 18, color: muted),
+        ],
+      ),
+    );
+
+    final card = hasWords
+        ? Container(
+            constraints: const BoxConstraints(minHeight: 48),
+            decoration: BoxDecoration(
+              color: _card(theme),
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: _edge(theme)),
+              boxShadow: _cardShadow(),
+            ),
+            child: Material(
+              color: Colors.transparent,
+              borderRadius: BorderRadius.circular(18),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: () => widget.onOpenDetail(item.day),
+                child: inner,
+              ),
+            ),
+          )
+        : CustomPaint(
+            painter: _DashedBorderPainter(color: _hair(theme), radius: 18),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(18),
+                child: Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    onTap: () => widget.onOpenDetail(item.day),
+                    child: inner,
+                  ),
+                ),
+              ),
+            ),
+          );
+
     return Padding(
       key: _key(_itemKey(item)),
       padding: const EdgeInsets.only(bottom: 12),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _gutter(theme, hasRecord: item.note.isNotEmpty, top: 17),
+          _gutter(theme, hasRecord: hasWords, top: 17),
           Expanded(
             child: Padding(
               padding: const EdgeInsets.only(right: 14),
-              child: Container(
-                constraints: const BoxConstraints(minHeight: 48),
-                decoration: BoxDecoration(
-                  color: _card(theme),
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(color: _edge(theme)),
-                  boxShadow: _cardShadow(),
-                ),
-                child: Material(
-                  color: Colors.transparent,
-                  borderRadius: BorderRadius.circular(18),
-                  clipBehavior: Clip.antiAlias,
-                  child: InkWell(
-                    onTap: () => widget.onOpenDetail(item.day),
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 8, 14, 8),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Text(
-                                  _dayLine(item.day, item.completed),
-                                  style: theme.textTheme.bodyMedium
-                                      ?.copyWith(fontSize: 15),
-                                ),
-                                if (item.note.isNotEmpty)
-                                  Text(
-                                    item.note,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: theme.textTheme.bodySmall
-                                        ?.copyWith(
-                                            fontSize: 14, color: muted),
-                                  ),
-                              ],
-                            ),
-                          ),
-                          Icon(Icons.chevron_right, size: 18, color: muted),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
+              child: card,
             ),
           ),
         ],

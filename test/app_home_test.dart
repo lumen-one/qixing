@@ -130,10 +130,10 @@ void main() {
     await pumpHome(tester, controller, onOpenDetail: (d) => opened = d);
 
     expect(find.text('三天在外面'), findsOneWidget);
-    expect(find.text('共 1 条'), findsOneWidget);
+    expect(find.text('共 1 天'), findsOneWidget);
     expect(find.text('路上这句'), findsNothing, reason: '默认收起');
 
-    await tester.tap(find.text('共 1 条'));
+    await tester.tap(find.text('共 1 天'));
     await tester.pumpAndSettle();
     expect(find.text('路上这句'), findsOneWidget);
 
@@ -144,7 +144,7 @@ void main() {
     expect(opened, end);
   });
 
-  testWidgets('段内零条日签：虚线空卡 + 暂无记录，不给折叠箭头', (tester) async {
+  testWidgets('段内一天内容都没有：虚线卡 + 暂无记录，不给折叠箭头', (tester) async {
     final controller = await make();
     await controller.addLog(
       start: dayBefore(3),
@@ -159,7 +159,7 @@ void main() {
     expect(find.byIcon(Icons.expand_more), findsNothing);
   });
 
-  testWidgets('段内那天的完成件照样出行：不重复段里那句，点行去当天详情', (tester) async {
+  testWidgets('段内那天的完成件收进段卡：默认收起，展开后点行去当天详情', (tester) async {
     final controller = await make();
     final end = dayBefore(1);
     final start = dayBefore(3);
@@ -179,13 +179,45 @@ void main() {
     await pumpHome(tester, controller, onOpenDetail: (d) => opened = d);
 
     expect(find.text('路上这句'), findsNothing, reason: '段卡默认收起');
+    expect(find.textContaining('完成 1 件'), findsNothing,
+        reason: '段内的完成件不再单独出行');
+    expect(find.text('共 1 天'), findsOneWidget);
+
+    await tester.tap(find.text('共 1 天'));
+    await tester.pumpAndSettle();
     final row = find.textContaining('完成 1 件');
-    expect(row, findsOneWidget, reason: '段内那天的完成件仍出行');
+    expect(row, findsOneWidget);
+
     await tester.ensureVisible(row);
     await tester.pumpAndSettle();
     await tester.tap(row);
     await tester.pumpAndSettle();
     expect(opened, end);
+  });
+
+  testWidgets('段外只有完成件的日行：仍在流里，点行去当天详情', (tester) async {
+    final controller = await make();
+    final day = dayBefore(1);
+    await controller.service.repo.save(Task(
+      id: 'done-outside',
+      title: '段外干完的',
+      created: day,
+      estimatedWork: 30,
+      remainingWork: 0,
+      status: TaskStatus.completed,
+      completedAt: DateTime(day.year, day.month, day.day, 10, 0),
+    ));
+    await controller.refresh();
+    DateTime? opened;
+    await pumpHome(tester, controller, onOpenDetail: (d) => opened = d);
+
+    final row = find.textContaining('完成 1 件');
+    expect(row, findsOneWidget);
+    await tester.ensureVisible(row);
+    await tester.pumpAndSettle();
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+    expect(opened, day);
   });
 
   testWidgets('往月分隔：月份 + 目标卡 + 当月事实，整块点进那个月的回顾', (tester) async {
