@@ -84,6 +84,7 @@
 | [2026-11-29-paper-head-round-corners.md](2026-11-29-paper-head-round-corners.md) | 面板头回纸色，圆角与 FAB 回到改造前的档位（已被回退取代） |
 | [2026-11-30-revert-md1.md](2026-11-30-revert-md1.md) | 视觉退回 MD1 之前：方角太锐利、阴影与卡片的噪音压过内容 |
 | [2026-11-30-app-home-month-card.md](2026-11-30-app-home-month-card.md) | App 首页 = 本月卡 + 目标 + 一条时间轴：月目标就是月记，回顾只剩一个入口 |
+| [2026-11-30-activity-card-depth.md](2026-11-30-activity-card-depth.md) | 近期活动按"有没有写下来的字"分深浅，段卡吸收段内完成件 |
 
 待补（都是"会被重新质疑"的取舍，按需要慢慢写）：
 
