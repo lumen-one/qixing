@@ -11,11 +11,11 @@ import 'package:qixing/ui/app_controller.dart';
 import 'package:qixing/ui/shells/android_shell.dart';
 import 'package:qixing/ui/shells/app_day.dart';
 import 'package:qixing/ui/shells/app_home.dart';
-import 'package:qixing/ui/shells/app_index.dart';
+import 'package:qixing/ui/shells/app_review.dart';
 
 import 'test_app.dart';
 
-/// App 四屏（app-home.md）：首页时间流 / 当天详情 / 索引 / 设置。
+/// App 四屏（app-home.md）：首页 / 当天详情 / 月度回顾 / 设置。
 void main() {
   Future<AppController> make() async {
     final controller = AppController(
@@ -42,10 +42,13 @@ void main() {
     AppController controller, {
     ValueChanged<DateTime>? onOpenDetail,
     ValueChanged<DateTime>? onOpenIndex,
+    VoidCallback? onOpenSettings,
     ValueNotifier<DateTime?>? scroll,
   }) async {
     final request = scroll ?? ValueNotifier<DateTime?>(null);
     if (scroll == null) addTearDown(request.dispose);
+    await tester.binding.setSurfaceSize(const Size(400, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(testApp(
       home: Scaffold(
         body: AppHome(
@@ -53,23 +56,26 @@ void main() {
           scrollRequest: request,
           onOpenDetail: onOpenDetail ?? (_) {},
           onOpenIndex: onOpenIndex ?? (_) {},
+          onOpenSettings: onOpenSettings ?? () {},
         ),
       ),
     ));
     await tester.pumpAndSettle();
   }
 
-  testWidgets('首页空态：只有今天块，没有月份节', (tester) async {
+  testWidgets('空态：只有本月卡，不摆"近期活动"', (tester) async {
     final controller = await make();
     await pumpHome(tester, controller);
 
+    expect(find.text('启行'), findsOneWidget);
     expect(find.textContaining('今天 · '), findsOneWidget);
-    expect(find.text('今天完成 0 件 · 还剩 0 件'), findsOneWidget);
-    expect(find.textContaining('月 · '), findsNothing,
-        reason: '什么记录都没有时，不造假月份节');
+    expect(find.text('写一句这个月要做成的事'), findsOneWidget);
+    expect(find.text('完成 0 件 · 还剩 0 件'), findsOneWidget);
+    expect(find.text('近期活动'), findsNothing,
+        reason: '一条记录都没有时不摆空的时间轴');
   });
 
-  testWidgets('今天块原地写日签：回车落盘，写完仍在', (tester) async {
+  testWidgets('今天卡原地写日签：回车落盘，写完仍在', (tester) async {
     final controller = await make();
     await pumpHome(tester, controller);
 
@@ -84,7 +90,21 @@ void main() {
     expect(find.text('今天一句话…'), findsNothing);
   });
 
-  testWidgets('历史日行：日期 + 正文 + 摘要；点行去当天详情', (tester) async {
+  testWidgets('本月目标：显示月记那句；整张卡点进月度回顾', (tester) async {
+    final controller = await make();
+    final now = DateTime.now();
+    await controller.setMonthNote(now.year, now.month, '软硬一体项目结合');
+    DateTime? month;
+    await pumpHome(tester, controller, onOpenIndex: (m) => month = m);
+
+    expect(find.text('${now.month} 月目标'), findsOneWidget);
+    expect(find.text('软硬一体项目结合'), findsOneWidget);
+    await tester.tap(find.text('软硬一体项目结合'));
+    await tester.pumpAndSettle();
+    expect(month, DateTime(now.year, now.month));
+  });
+
+  testWidgets('历史日行：日期 + 一行正文；点行去当天详情', (tester) async {
     final controller = await make();
     final y = dayBefore(1);
     await controller.setDailyNote(y, '昨天写的那句');
@@ -92,7 +112,9 @@ void main() {
     await pumpHome(tester, controller, onOpenDetail: (d) => opened = d);
 
     expect(find.text('昨天写的那句'), findsOneWidget);
-    expect(find.textContaining(' · 周'), findsWidgets);
+    expect(find.textContaining(' 周'), findsWidgets);
+    await tester.ensureVisible(find.text('昨天写的那句'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('昨天写的那句'));
     await tester.pumpAndSettle();
     expect(opened, y);
@@ -108,21 +130,21 @@ void main() {
     await pumpHome(tester, controller, onOpenDetail: (d) => opened = d);
 
     expect(find.text('三天在外面'), findsOneWidget);
-    expect(find.text('1 条'), findsOneWidget);
+    expect(find.text('共 1 条'), findsOneWidget);
     expect(find.text('路上这句'), findsNothing, reason: '默认收起');
-    expect(find.text('展开'), findsOneWidget);
 
-    await tester.tap(find.text('展开'));
+    await tester.tap(find.text('共 1 条'));
     await tester.pumpAndSettle();
     expect(find.text('路上这句'), findsOneWidget);
-    expect(find.text('收起'), findsOneWidget);
 
+    await tester.ensureVisible(find.text('路上这句'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('路上这句'));
     await tester.pumpAndSettle();
     expect(opened, end);
   });
 
-  testWidgets('段内零条日签：段卡照出，不摆"展开"', (tester) async {
+  testWidgets('段内零条日签：虚线空卡 + 暂无记录，不给折叠箭头', (tester) async {
     final controller = await make();
     await controller.addLog(
       start: dayBefore(3),
@@ -132,8 +154,9 @@ void main() {
     await pumpHome(tester, controller);
 
     expect(find.text('只圈了日期'), findsOneWidget);
-    expect(find.text('0 条'), findsOneWidget);
-    expect(find.text('展开'), findsNothing);
+    expect(find.text('暂无记录'), findsOneWidget);
+    expect(find.textContaining('共 '), findsNothing);
+    expect(find.byIcon(Icons.expand_more), findsNothing);
   });
 
   testWidgets('段内那天的完成件照样出行：不重复段里那句，点行去当天详情', (tester) async {
@@ -156,61 +179,129 @@ void main() {
     await pumpHome(tester, controller, onOpenDetail: (d) => opened = d);
 
     expect(find.text('路上这句'), findsNothing, reason: '段卡默认收起');
-    final row = find.text('完成 1 件');
+    final row = find.textContaining('完成 1 件');
     expect(row, findsOneWidget, reason: '段内那天的完成件仍出行');
+    await tester.ensureVisible(row);
+    await tester.pumpAndSettle();
     await tester.tap(row);
     await tester.pumpAndSettle();
     expect(opened, end);
   });
 
-  testWidgets('月节头：点它去索引页那个月', (tester) async {
+  testWidgets('往月分隔：月份 + 目标卡 + 当月事实，整块点进那个月的回顾', (tester) async {
     final controller = await make();
-    final y = dayBefore(1);
-    await controller.setDailyNote(y, '有一句');
-    DateTime? month;
-    await pumpHome(tester, controller, onOpenIndex: (m) => month = m);
+    // 上个月的最后一天（dayBefore(1) 可能还在本月）。
+    final prev = DateTime(DateTime.now().year, DateTime.now().month, 1)
+        .subtract(const Duration(days: 1));
+    final month = DateTime(prev.year, prev.month);
+    await controller.setMonthNote(month.year, month.month, '上个月的目标');
+    await controller.setDailyNote(prev, '上个月那句');
+    await controller.service.repo.save(Task(
+      id: 'done-prev-month',
+      title: '上个月办完的',
+      created: prev,
+      estimatedWork: 30,
+      remainingWork: 0,
+      status: TaskStatus.completed,
+      completedAt: DateTime(prev.year, prev.month, prev.day, 10, 0),
+    ));
+    await controller.refresh();
+    DateTime? opened;
+    await pumpHome(tester, controller, onOpenIndex: (m) => opened = m);
 
-    final label = '${y.month} 月 · 1 天';
-    expect(find.textContaining(label), findsOneWidget);
-    await tester.tap(find.textContaining(label));
+    expect(find.text('${month.month} 月目标'), findsOneWidget);
+    expect(find.text('上个月的目标'), findsOneWidget);
+    expect(find.text('0 段 · 1 件'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('上个月的目标'));
     await tester.pumpAndSettle();
-    expect(month, DateTime(y.year, y.month));
+    await tester.tap(find.text('上个月的目标'));
+    await tester.pumpAndSettle();
+    expect(opened, month);
   });
 
-  testWidgets('索引页：点有内容的那天回传日期；空月点不动', (tester) async {
+  testWidgets('月度回顾：目标可写、数字三件套在、点某天回传', (tester) async {
     final controller = await make();
-    final y = dayBefore(1);
-    await controller.setDailyNote(y, '有一句');
+    final now = DateTime.now();
+    final month = DateTime(now.year, now.month);
+    await controller.setDailyNote(dayBefore(1), '有一句');
     DateTime? picked;
     await tester.pumpWidget(testApp(
       home: Scaffold(
-        body: AppIndex(
+        body: AppMonthReview(
           controller: controller,
-          initialMonth: DateTime(y.year, y.month),
+          initialMonth: month,
           onPickDay: (d) => picked = d,
         ),
       ),
     ));
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('${y.month} 月 · 1 天'), findsOneWidget);
+    expect(find.text('完成 0 件 · 记录 0 段 · 日签 1 天'), findsOneWidget);
+
+    await tester.tap(find.text('写一句这个月要做成的事'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '这个月要做的事');
+    await tester.tap(find.text('保存'));
+    await tester.pumpAndSettle();
+
+    expect(controller.logBook.monthNoteOf(month.year, month.month)?.text,
+        '这个月要做的事');
+    expect(find.text('这个月要做的事'), findsOneWidget);
+
+    final y = dayBefore(1);
     await tester.tap(
       find.byKey(ValueKey('index-day-${y.year}-${y.month}-${y.day}')),
     );
     await tester.pumpAndSettle();
     expect(picked, y);
+  });
 
-    // 下个月是空月：整月灰着，点不动。
-    picked = null;
-    await tester.tap(find.byKey(const ValueKey('index-next')));
+  testWidgets('月度回顾：空月整月点不动', (tester) async {
+    final controller = await make();
+    final now = DateTime.now();
+    DateTime? picked;
+    await tester.pumpWidget(testApp(
+      home: Scaffold(
+        body: AppMonthReview(
+          controller: controller,
+          initialMonth: DateTime(now.year, now.month + 1),
+          onPickDay: (d) => picked = d,
+        ),
+      ),
+    ));
     await tester.pumpAndSettle();
-    final next = DateTime(y.year, y.month + 1);
-    expect(find.textContaining('${next.month} 月 · 0 天'), findsOneWidget);
+
+    final next = DateTime(now.year, now.month + 1);
     await tester.tap(
       find.byKey(ValueKey('index-day-${next.year}-${next.month}-1')),
     );
     await tester.pumpAndSettle();
     expect(picked, isNull);
+  });
+
+  testWidgets('滚到某天：直接把那条滚进视野', (tester) async {
+    final controller = await make();
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final days = <DateTime>[];
+    for (var i = 1; i <= 15; i++) {
+      final d = today.subtract(Duration(days: i));
+      days.add(d);
+      await controller.setDailyNote(d, '第 $i 天');
+    }
+    final oldest = days.last;
+    await tester.binding.setSurfaceSize(const Size(400, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final scroll = ValueNotifier<DateTime?>(null);
+    addTearDown(scroll.dispose);
+    await pumpHome(tester, controller, scroll: scroll);
+
+    scroll.value = oldest;
+    await tester.pumpAndSettle();
+    final rect = tester.getRect(find.text('第 15 天'));
+    expect(rect.top, greaterThanOrEqualTo(0));
+    expect(rect.bottom, lessThanOrEqualTo(800));
   });
 
   testWidgets('当天详情：日签可改、完成与没做完、记录段都只读', (tester) async {
@@ -262,7 +353,7 @@ void main() {
     expect(controller.noteTextOf(today), '改成这句');
   });
 
-  testWidgets('壳：首页右上角进设置屏，返回回首页', (tester) async {
+  testWidgets('壳：首页齿轮进设置屏，返回回首页', (tester) async {
     final controller = await make();
     await tester.pumpWidget(testApp(home: AndroidShell(controller: controller)));
     await tester.pumpAndSettle();
@@ -278,132 +369,27 @@ void main() {
     expect(find.text('启行'), findsOneWidget);
   });
 
-  testWidgets('壳：索引页点某天 → 回首页并滚到那天', (tester) async {
+  testWidgets('壳：本月卡进月度回顾，点某天回首页', (tester) async {
     final controller = await make();
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
-    // 最近 15 天各一句：保证首页比一屏长，滚到最老那天才有意义。
-    final days = <DateTime>[];
-    for (var i = 1; i <= 15; i++) {
-      final d = today.subtract(Duration(days: i));
-      days.add(d);
-      await controller.setDailyNote(d, '第 $i 天');
-    }
-    final oldest = days.last;
-    final oldestMonthCount =
-        days.where((d) => d.year == oldest.year && d.month == oldest.month).length;
+    await controller.setMonthNote(now.year, now.month, '本月那句');
+    await controller.setDailyNote(today, '今天一句');
     await tester.binding.setSurfaceSize(const Size(400, 800));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(testApp(home: AndroidShell(controller: controller)));
     await tester.pumpAndSettle();
 
-    final label = '${oldest.month} 月 · $oldestMonthCount 天';
-    await tester.scrollUntilVisible(find.textContaining(label), 400,
-        scrollable: find.byType(Scrollable).first);
-    await tester.tap(find.textContaining(label));
+    await tester.tap(find.text('本月那句'));
     await tester.pumpAndSettle();
+    expect(find.text('回顾'), findsOneWidget);
+    expect(find.text('完成 0 件 · 记录 0 段 · 日签 1 天'), findsOneWidget);
 
     await tester.tap(
-      find.byKey(ValueKey('index-day-${oldest.year}-${oldest.month}-${oldest.day}')),
+      find.byKey(ValueKey('index-day-${today.year}-${today.month}-${today.day}')),
     );
     await tester.pumpAndSettle();
-
     expect(find.text('启行'), findsOneWidget);
-    final rect = tester.getRect(find.text('第 15 天'));
-    expect(rect.top, greaterThanOrEqualTo(0));
-    expect(rect.bottom, lessThanOrEqualTo(800));
-  });
-
-  testWidgets('索引点段内某天：回首页先展开那段再滚过去', (tester) async {
-    final controller = await make();
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    final end = today.subtract(const Duration(days: 1));
-    final start = today.subtract(const Duration(days: 3));
-    await controller.addLog(start: start, end: end, text: '段正文');
-    await controller.setDailyNote(end, '段内那句');
-    await tester.binding.setSurfaceSize(const Size(400, 800));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-    await tester.pumpWidget(testApp(home: AndroidShell(controller: controller)));
-    await tester.pumpAndSettle();
-
-    // 首页的月份节头（段卡落在这个月）→ 索引。
-    await tester.tap(find.textContaining('${end.month} 月 · ').first);
-    await tester.pumpAndSettle();
-    await tester.tap(
-      find.byKey(ValueKey('index-day-${end.year}-${end.month}-${end.day}')),
-    );
-    await tester.pumpAndSettle();
-
-    expect(find.text('启行'), findsOneWidget);
-    expect(find.text('段内那句'), findsOneWidget,
-        reason: '段内那天没有日行，首页要先展开段卡再滚到那一行');
-  });
-
-  testWidgets('索引点段内某天（只有完成件）：滚到日行，不展开段卡', (tester) async {
-    final controller = await make();
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    final end = today.subtract(const Duration(days: 1));
-    final start = today.subtract(const Duration(days: 3));
-    final day = today.subtract(const Duration(days: 2));
-    await controller.addLog(start: start, end: end, text: '段正文');
-    await controller.setDailyNote(end, '段内那句');
-    await controller.service.repo.save(Task(
-      id: 'done-in-seg-2',
-      title: '段里办完的',
-      created: start,
-      estimatedWork: 30,
-      remainingWork: 0,
-      status: TaskStatus.completed,
-      completedAt: DateTime(day.year, day.month, day.day, 12, 0),
-    ));
-    await controller.refresh();
-    await tester.binding.setSurfaceSize(const Size(400, 800));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-    await tester.pumpWidget(testApp(home: AndroidShell(controller: controller)));
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.textContaining('${end.month} 月 · ').first);
-    await tester.pumpAndSettle();
-    await tester.tap(
-      find.byKey(ValueKey('index-day-${day.year}-${day.month}-${day.day}')),
-    );
-    await tester.pumpAndSettle();
-
-    expect(find.text('启行'), findsOneWidget);
-    expect(find.text('完成 1 件'), findsOneWidget);
-    expect(find.text('展开'), findsOneWidget,
-        reason: '那天只有完成件、没有日签，段卡不该被展开');
-    expect(find.text('段内那句'), findsNothing, reason: '段卡仍是收起的');
-  });
-
-  testWidgets('壳：详情里点任务 → 面板打不开就留在原地提示', (tester) async {
-    final controller = await make();
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    await controller.service.createTask(
-      title: '今天要交的',
-      deadline: DateTime(today.year, today.month, today.day, 23, 59),
-      type: TaskType.fixed,
-    );
-    await tester.pumpWidget(testApp(home: AndroidShell(controller: controller)));
-    await tester.pumpAndSettle();
-
-    // 首页今天摘要行 → 当天详情。
-    await tester.tap(find.textContaining('今天完成 '));
-    await tester.pumpAndSettle();
-    expect(find.text('今天要交的'), findsOneWidget);
-
-    // 详情里点任务：没有 panelExpander → 展开失败 → 没有第二套清单可跳，
-    // 留在当天详情并提示一句（ui-interaction.md §10）。
-    await tester.tap(find.text('今天要交的'));
-    await tester.pumpAndSettle();
-
-    expect(find.text(panelUnavailableNotice), findsOneWidget);
-    expect(find.text('今天要交的'), findsOneWidget,
-        reason: '不跳首页、不开抽屉，留在原地');
-    expect(find.byType(TabBar), findsNothing, reason: 'App 内没有四页清单');
   });
 
   testWidgets('壳：点日行进当天详情，返回回首页', (tester) async {
@@ -420,5 +406,31 @@ void main() {
     await tester.tap(find.byTooltip('返回'));
     await tester.pumpAndSettle();
     expect(find.text('启行'), findsOneWidget);
+  });
+
+  testWidgets('壳：详情里点任务 → 面板打不开就留在原地提示', (tester) async {
+    final controller = await make();
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    await controller.service.createTask(
+      title: '今天要交的',
+      deadline: DateTime(today.year, today.month, today.day, 23, 59),
+      type: TaskType.fixed,
+    );
+    await tester.pumpWidget(testApp(home: AndroidShell(controller: controller)));
+    await tester.pumpAndSettle();
+
+    // 本月卡那一行 → 当天详情。
+    await tester.tap(find.textContaining('完成 0 件 · 还剩 '));
+    await tester.pumpAndSettle();
+    expect(find.text('今天要交的'), findsOneWidget);
+
+    await tester.tap(find.text('今天要交的'));
+    await tester.pumpAndSettle();
+
+    expect(find.text(panelUnavailableNotice), findsOneWidget);
+    expect(find.text('今天要交的'), findsOneWidget,
+        reason: '不跳首页、不开抽屉，留在原地');
+    expect(find.byType(TabBar), findsNothing, reason: 'App 内没有四页清单');
   });
 }

@@ -10,7 +10,9 @@ const List<String> _weeks = ['一', '二', '三', '四', '五', '六', '日'];
 
 String weekdayLabel(DateTime d) => '周${_weeks[d.weekday - 1]}';
 
-String monthDayLabel(DateTime d) => '${d.month} 月 ${d.day} 日';
+/// 一天里的写法（`11月26日`）：首屏一行要塞「日期 周几 · 完成 N 件」，
+/// 日期里那两个字之间的空格会让段卡折行，所以紧凑写。
+String monthDayLabel(DateTime d) => '${d.month}月${d.day}日';
 
 /// 月份节头的月份部分：今年只写 `11 月`，跨年写成 `2025 年 11 月`。
 String monthLabel(DateTime month, {DateTime? now}) {
@@ -37,6 +39,6 @@ String segmentRange(LogSegment s) {
   if (s.start.year == s.end.year) {
     return '${monthDayLabel(s.start)} – ${monthDayLabel(s.end)}';
   }
-  return '${s.start.year} 年 ${monthDayLabel(s.start)} – '
-      '${s.end.year} 年 ${monthDayLabel(s.end)}';
+  return '${s.start.year}年${monthDayLabel(s.start)} – '
+      '${s.end.year}年${monthDayLabel(s.end)}';
 }

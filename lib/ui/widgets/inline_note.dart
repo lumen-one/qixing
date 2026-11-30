@@ -17,12 +17,16 @@ class InlineNote extends StatefulWidget {
   /// 展示态的正文样式；空值时自动降到 `onSurfaceVariant`。
   final TextStyle? style;
 
+  /// 最多几行。首页今天卡那句话给 3 行（它是这一屏的主语），其余地方单行。
+  final int maxLines;
+
   const InlineNote({
     super.key,
     required this.initial,
     required this.placeholder,
     required this.onSave,
     this.style,
+    this.maxLines = 1,
   });
 
   @override
@@ -100,7 +104,8 @@ class _InlineNoteState extends State<InlineNote> {
       return TextField(
         controller: _text,
         focusNode: _focus,
-        maxLines: 1,
+        minLines: 1,
+        maxLines: widget.maxLines,
         autofocus: true,
         textInputAction: TextInputAction.done,
         style: base,
@@ -122,7 +127,7 @@ class _InlineNoteState extends State<InlineNote> {
         padding: const EdgeInsets.symmetric(vertical: 4),
         child: Text(
           empty ? widget.placeholder : _text.text,
-          maxLines: 1,
+          maxLines: widget.maxLines,
           overflow: TextOverflow.ellipsis,
           style: empty
               ? base?.copyWith(color: theme.colorScheme.onSurfaceVariant)

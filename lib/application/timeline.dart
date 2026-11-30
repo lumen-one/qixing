@@ -2,54 +2,59 @@ import '../domain/logbook.dart';
 import '../domain/task.dart';
 import 'today_view.dart';
 
-/// App 首页时间流与当天详情的**纯查询**（见 `docs/panels/app-home.md`）。
+/// App 首页时间流与月度回顾的**纯查询**（见 `docs/panels/app-home.md`）。
 ///
 /// 这一层只做排序、折叠与计数：给月份、日签、记录段、任务和"今天"，产出一张
 /// 可以直接渲染的平铺条目表。UI 不重排、不重新判断"这段算不算进行中"。
 ///
-/// 口径（与 [docs/decisions/2026-11-28-note-flow.md](../../docs/decisions/2026-11-28-note-flow.md) 同步）：
-/// - **段按结束日落位**；`end >= 今天` 且 `start <= 今天` 的段是"进行中"，落在
-///   今天块之后，不占任何月份节；
+/// 口径（与 [docs/decisions/2026-11-30-app-home-month-card.md](../../docs/decisions/2026-11-30-app-home-month-card.md) 同步）：
+/// - 首页第一条恒为 [TimelineMonthCard]：本月 + 目标 + 今天；
+/// - **段按结束日落位**；`end >= 今天` 且 `start <= 今天` 的段是"进行中"，排在本月卡
+///   之后、本月其余条目之前，**不占任何月份分隔**；
 /// - **今天永远不进段**：段内日签列表与段卡数字都不含今天；
-/// - **段里的日签只归段管**：段内那天的日签不进日行，也不计入月份节头的"N 天"；
-///   节头只数段外日签（含今天）；
-/// - **日行只给有内容的天**：有段外日签，或当天有完成件；两者都没有就跳过；今天恒有
-///   今天块，不出日行。段只接管日签、不接管完成件——段内那天的完成件照样出行；
-/// - 未来数据（未来日签、未来开始的段）不进食间流，也不进索引页；节头与段卡
-///   的出现条件只看"已开始/已落位"的内容；
-/// - 月份节按年月倒序；节内条目按日期倒序；进行中的段排在今天块之后。
+/// - **段里的日签只归段管**：段内那天的日签不进日行，也不进任何计数；
+/// - **日行只给有内容的天**：有段外日签，或当天有完成件；两者都没有就跳过；今天不出日行；
+/// - **往月靠 [TimelineMonthDivider]**：出现条件是那个月有日行、有段卡、或写了目标；
+/// - 未来数据（未来日签、未来开始的段）不进食间流，也不进月度回顾。
 
 /// 一条时间流条目。UI 只按运行时类型渲染，不再算顺序。
 sealed class TimelineItem {
   const TimelineItem();
 
-  /// 排序/滚动定位用的日期：月节头是当月 1 日，今天块是今天，日行是那天，
-  /// 段卡是本段结束日（进行中的段用今天）。
+  /// 排序/滚动定位用的日期：本月卡是今天，日行是那天，段卡是本段结束日（进行中的段
+  /// 用今天），月份分隔是当月 1 日。
   DateTime get date;
 }
 
-/// 月份节头：`11 月 · 18 天 ›`，下面可能跟一句月记（当题记）。
-class TimelineMonthHeader extends TimelineItem {
+/// 本月卡：首页第一条，月名 + 月目标 + 今天卡。它同时是"月度回顾"的入口。
+class TimelineMonthCard extends TimelineItem {
   final DateTime month;
 
-  /// 这个月**段外**有日签的天数（含今天，不含段内、不含未来）。
-  final int noteDays;
+  /// 这个月的目标一句（= `记录.md` 的月记）；没写 → 空串。
+  final String goal;
 
-  /// 这个月的月记；没写 → null（不占行）。
-  final String? monthNote;
+  /// 含今天到月底还有几天（最后一天 = 1）。
+  final int daysLeft;
 
-  const TimelineMonthHeader({
+  /// 本月已过的比例（0–1），画目标卡那条时间进度条。
+  final double elapsed;
+
+  final TimelineToday today;
+
+  const TimelineMonthCard({
     required this.month,
-    required this.noteDays,
-    this.monthNote,
+    required this.goal,
+    required this.daysLeft,
+    required this.elapsed,
+    required this.today,
   });
 
   @override
-  DateTime get date => month;
+  DateTime get date => today.day;
 }
 
-/// 今天块：日期行 + 日签输入位 + 摘要行。永远有一个，不进任何折叠。
-class TimelineToday extends TimelineItem {
+/// 今天卡的内容：日期 + 日签 + 完成与还剩。它不是独立条目，住在 [TimelineMonthCard] 里。
+class TimelineToday {
   final DateTime day;
   final String note;
 
@@ -65,12 +70,9 @@ class TimelineToday extends TimelineItem {
     required this.completed,
     required this.remaining,
   });
-
-  @override
-  DateTime get date => day;
 }
 
-/// 历史日行：日期 + 日签正文 + 摘要行（完成 N 件 ›）。
+/// 历史日行：日期 + 完成数 + 日签正文（段内那天的正文归段卡，这里为空串）。
 class TimelineDay extends TimelineItem {
   final DateTime day;
   final String note;
@@ -88,34 +90,73 @@ class TimelineDay extends TimelineItem {
   DateTime get date => day;
 }
 
-/// 段卡：按结束日插进月份节；进行中的段排在今天块之后。
+/// 段内的一条日签：那天的字，加那天的完成件数（段卡的行要报"完成 N 件"）。
+class SegmentNote {
+  final DateTime day;
+  final String text;
+  final int completed;
+
+  const SegmentNote({
+    required this.day,
+    required this.text,
+    required this.completed,
+  });
+}
+
+/// 段卡：按结束日插进月份；进行中的段排在本月卡之后。
 class TimelineSegment extends TimelineItem {
   final LogSegment segment;
 
   /// 段内日签，**不含今天、不含未来**；展示顺序是最近的在前。
-  final List<DailyNote> notes;
-
-  /// 全册段序（`LogBook.segmentsInOrder` 的下标）：首页与记录页取同一套四色。
-  final int colorIndex;
+  final List<SegmentNote> notes;
 
   final bool ongoing;
 
-  /// 排序/滚动定位用的日期：已结束的段用结束日；进行中的段钉在今天块之后，
+  /// 排序/滚动定位用的日期：已结束的段用结束日；进行中的段钉在本月卡之后，
   /// 用今天（**由调用方传入的 now**，不读系统钟——测试与跨日重算才可复现）。
   final DateTime sortDate;
 
   const TimelineSegment({
     required this.segment,
     required this.notes,
-    required this.colorIndex,
     required this.ongoing,
     required this.sortDate,
   });
 
   int get count => notes.length;
 
+  /// 圆点粗细与虚线框都只看这一个：这一段里有没有写下来的字。
+  bool get hasNotes => notes.isNotEmpty;
+
   @override
   DateTime get date => sortDate;
+}
+
+/// 往月分隔：`10 月` + 一条线 + 那个月的目标卡。本月不设分隔，位置由
+/// [TimelineMonthCard] 占着。
+class TimelineMonthDivider extends TimelineItem {
+  final DateTime month;
+
+  /// 那个月的目标一句；没写 → 空串（分隔只剩标题与线，不摆卡）。
+  final String goal;
+
+  /// 那条分隔下面有几张段卡。
+  final int segmentCount;
+
+  /// 那个月完成的件数。
+  final int completedCount;
+
+  const TimelineMonthDivider({
+    required this.month,
+    required this.goal,
+    required this.segmentCount,
+    required this.completedCount,
+  });
+
+  bool get hasFacts => segmentCount > 0 || completedCount > 0;
+
+  @override
+  DateTime get date => month;
 }
 
 /// 一张平铺的时间流。`items` 的顺序就是渲染顺序。
@@ -124,28 +165,32 @@ class Timeline {
 
   const Timeline(this.items);
 
-  /// 索引页点某天后，首页该滚到哪一条：取日期不晚于目标、且最晚的一条；
+  /// 时间轴上有没有条目。本月卡恒在，不算——首页据此决定摆不摆"近期活动"这一节。
+  bool get hasEntries =>
+      items.any((i) => i is TimelineDay || i is TimelineSegment);
+
+  /// 月度回顾点某天后，首页该滚到哪一条：取日期不晚于目标、且最晚的一条；
   /// 目标早于所有条目时取最早的一条。段内日子的"展开那段再滚"由首页自己处理
   /// （用 [segmentCovering] 先找段卡）。
   TimelineItem? nearestOnOrBefore(DateTime day) {
     final d = dayOf(day);
     TimelineItem? best;
     for (final item in items) {
-      if (item is TimelineMonthHeader) continue;
+      if (item is TimelineMonthDivider) continue;
       if (item.date.isAfter(d)) continue;
       if (best == null || item.date.isAfter(best.date)) best = item;
     }
     if (best != null) return best;
-    // 目标早于所有条目：取**最早**的一条（不是列表里的第一条——第一条通常是今天）。
+    // 目标早于所有条目：取**最早**的一条（不是列表里的第一条——第一条是本月卡）。
     TimelineItem? earliest;
     for (final item in items) {
-      if (item is TimelineMonthHeader) continue;
+      if (item is TimelineMonthDivider) continue;
       if (earliest == null || item.date.isBefore(earliest.date)) earliest = item;
     }
     return earliest;
   }
 
-  /// 覆盖这一天的段卡（没有 → null）。索引页点段内某天时，首页先展开它。
+  /// 覆盖这一天的段卡（没有 → null）。月度回顾点段内某天时，首页先展开它。
   TimelineSegment? segmentCovering(DateTime day) {
     for (final item in items) {
       if (item is TimelineSegment && item.segment.covers(day)) return item;
@@ -168,23 +213,35 @@ Timeline buildTimeline({
   final yesterday = today.subtract(const Duration(days: 1));
   final segments = book.segmentsInOrder;
 
+  final completedByDay = <DateTime, int>{};
+  for (final task in tasks) {
+    if (!task.isCompleted) continue;
+    final at = task.completedAt;
+    if (at == null) continue;
+    final day = dayOf(at);
+    if (day.isAfter(today)) continue;
+    completedByDay[day] = (completedByDay[day] ?? 0) + 1;
+  }
+
   // 已开始的段（未来开始的整段不出现）。进行中 = 今天还在这段里。
   final placed = <_PlacedSegment>[];
-  for (var i = 0; i < segments.length; i++) {
-    final segment = segments[i];
+  for (final segment in segments) {
     if (segment.start.isAfter(today)) continue;
     final ongoing = !segment.end.isBefore(today);
     final lastVisible = ongoing ? yesterday : segment.end;
-    final notes = <DailyNote>[
+    final notes = <SegmentNote>[
       for (final note in book.dailyNotes)
         if (note.text.isNotEmpty &&
             !note.day.isBefore(segment.start) &&
             !note.day.isAfter(lastVisible))
-          note,
+          SegmentNote(
+            day: dayOf(note.day),
+            text: note.text,
+            completed: completedByDay[dayOf(note.day)] ?? 0,
+          ),
     ]..sort((a, b) => b.day.compareTo(a.day));
     placed.add(_PlacedSegment(
       segment: segment,
-      colorIndex: i,
       ongoing: ongoing,
       notes: notes,
     ));
@@ -202,16 +259,6 @@ Timeline buildTimeline({
   for (final note in book.dailyNotes) {
     if (note.text.isEmpty || note.day.isAfter(today)) continue;
     noteByDay[dayOf(note.day)] = note;
-  }
-
-  final completedByDay = <DateTime, int>{};
-  for (final task in tasks) {
-    if (!task.isCompleted) continue;
-    final at = task.completedAt;
-    if (at == null) continue;
-    final day = dayOf(at);
-    if (day.isAfter(today)) continue;
-    completedByDay[day] = (completedByDay[day] ?? 0) + 1;
   }
 
   // 节容器：月首日 → 节。
@@ -242,27 +289,33 @@ Timeline buildTimeline({
   // 已结束的段卡：按结束日落进对应月份节。
   for (final p in placed) {
     if (p.ongoing) continue;
-    sectionOf(p.segment.end).entries.add(TimelineSegment(
-          segment: p.segment,
-          notes: p.notes,
-          colorIndex: p.colorIndex,
-          ongoing: false,
-          sortDate: p.segment.end,
-        ));
+    final section = sectionOf(p.segment.end);
+    section.segmentCount++;
+    section.entries.add(TimelineSegment(
+      segment: p.segment,
+      notes: p.notes,
+      ongoing: false,
+      sortDate: p.segment.end,
+    ));
   }
 
-  // 节头计数：段外日签（含今天）；段里的日签归段卡。
-  for (final entry in noteByDay.entries) {
-    if (inSegment(entry.key)) continue;
-    sectionOf(entry.key).noteDays++;
+  // 每个月完成的件数：分隔卡右端那句"N 段 · M 件"用它。
+  for (final entry in completedByDay.entries) {
+    sectionOf(entry.key).completedCount += entry.value;
   }
 
-  // 月记：只收今天及以前的月份；没有别的条目也照样成节（否则这句话没地方看）。
+  // 目标（月记）：只收今天及以前的月份；本月那句进本月卡，不另起分隔。
+  final currentMonth = DateTime(today.year, today.month);
+  final goalByMonth = <DateTime, String>{};
   for (final note in book.monthsInOrder) {
     if (note.text.isEmpty) continue;
     final month = DateTime(note.year, note.month);
-    if (month.isAfter(DateTime(today.year, today.month))) continue;
-    sectionOf(month).monthNote = note.text;
+    if (month.isAfter(currentMonth)) continue;
+    goalByMonth[month] = note.text;
+  }
+  // 只写了目标的月份也要露头：给它一个空节，分隔照出（否则那句话没有地方看）。
+  for (final month in goalByMonth.keys) {
+    sections.putIfAbsent(month, () => _Section(month));
   }
 
   final ongoing = [
@@ -271,45 +324,40 @@ Timeline buildTimeline({
         TimelineSegment(
           segment: p.segment,
           notes: p.notes,
-          colorIndex: p.colorIndex,
           ongoing: true,
           sortDate: today,
         ),
   ]..sort((a, b) => a.segment.end.compareTo(b.segment.end));
 
-  final currentMonth = DateTime(today.year, today.month);
+  final daysInMonth = DateTime(today.year, today.month + 1, 0).day;
+  final items = <TimelineItem>[
+    TimelineMonthCard(
+      month: currentMonth,
+      goal: goalByMonth[currentMonth] ?? '',
+      daysLeft: daysInMonth - today.day + 1,
+      elapsed: (today.day - 1) / daysInMonth,
+      today: TimelineToday(
+        day: today,
+        note: noteByDay[today]?.text ?? '',
+        completed: completedByDay[today] ?? 0,
+        remaining: todayRemaining,
+      ),
+    ),
+    ...ongoing,
+  ];
+
   final current = sections[currentMonth];
-
-  final items = <TimelineItem>[];
-  final todayItem = TimelineToday(
-    day: today,
-    note: noteByDay[today]?.text ?? '',
-    completed: completedByDay[today] ?? 0,
-    remaining: todayRemaining,
-  );
-
-  if (current != null) {
-    items.add(TimelineMonthHeader(
-      month: current.month,
-      noteDays: current.noteDays,
-      monthNote: current.monthNote,
-    ));
-    items.add(todayItem);
-    items.addAll(ongoing);
-    items.addAll(current.sortedEntries);
-  } else {
-    items.add(todayItem);
-    items.addAll(ongoing);
-  }
+  if (current != null) items.addAll(current.sortedEntries);
 
   final older = sections.keys.where((m) => m != currentMonth).toList()
     ..sort((a, b) => b.compareTo(a));
   for (final month in older) {
     final section = sections[month]!;
-    items.add(TimelineMonthHeader(
+    items.add(TimelineMonthDivider(
       month: month,
-      noteDays: section.noteDays,
-      monthNote: section.monthNote,
+      goal: goalByMonth[month] ?? '',
+      segmentCount: section.segmentCount,
+      completedCount: section.completedCount,
     ));
     items.addAll(section.sortedEntries);
   }
@@ -319,13 +367,11 @@ Timeline buildTimeline({
 
 class _PlacedSegment {
   final LogSegment segment;
-  final int colorIndex;
   final bool ongoing;
-  final List<DailyNote> notes;
+  final List<SegmentNote> notes;
 
   const _PlacedSegment({
     required this.segment,
-    required this.colorIndex,
     required this.ongoing,
     required this.notes,
   });
@@ -333,8 +379,8 @@ class _PlacedSegment {
 
 class _Section {
   final DateTime month;
-  int noteDays = 0;
-  String? monthNote;
+  int segmentCount = 0;
+  int completedCount = 0;
   final List<TimelineItem> entries = [];
 
   _Section(this.month);
@@ -416,18 +462,21 @@ DayDetail buildDayDetail({
   );
 }
 
-/// 索引页的一个月：每天的小点（段外日签）与色带（记录段）。
+/// 月度回顾的一个月：目标、三个数字、每天的小点（段外日签）与色带（记录段）。
 class IndexMonth {
   final DateTime month;
 
-  /// 这个月**段外**有日签的天数（含今天；与首页节头同一个口径）。
+  /// 这个月**段外**有日签的天数（含今天；与首页同一个口径）。
   final int noteDays;
 
-  /// 有段外日签的日号（1–31）；索引页画小实心点。
+  /// 有段外日签的日号（1–31）；月历画小实心点。
   final Set<int> noteDots;
 
   /// 被记录段覆盖的日号 → 该段在全册段序里的下标（取色用）。
   final Map<int, int> segmentBands;
+
+  /// 这个月完成了几件。
+  final int completedCount;
 
   /// 整月有没有可点的内容（段外日签或记录段）。没有 = 灰着、点不动。
   final bool hasContent;
@@ -437,13 +486,18 @@ class IndexMonth {
     required this.noteDays,
     required this.noteDots,
     required this.segmentBands,
+    required this.completedCount,
     required this.hasContent,
   });
+
+  /// 覆盖到这个月的段数（同一个月里可能有好几段，取去重后的下标数）。
+  int get segmentCount => segmentBands.values.toSet().length;
 }
 
-/// 聚合索引页的一个月。未来日签与未来段不显示（与首页时间流同一个口径）。
+/// 聚合月度回顾的一个月。未来日签与未来段不显示（与首页时间流同一个口径）。
 IndexMonth buildIndexMonth({
   required LogBook book,
+  required List<Task> tasks,
   required DateTime month,
   required DateTime now,
 }) {
@@ -481,11 +535,19 @@ IndexMonth buildIndexMonth({
     }
   }
 
+  var completedCount = 0;
+  for (final task in tasks) {
+    final at = task.completedAt;
+    if (!task.isCompleted || at == null) continue;
+    if (at.year == month.year && at.month == month.month) completedCount++;
+  }
+
   return IndexMonth(
     month: first,
     noteDays: noteDays,
     noteDots: Set.unmodifiable(dots),
     segmentBands: Map.unmodifiable(bands),
+    completedCount: completedCount,
     hasContent: dots.isNotEmpty || bands.isNotEmpty,
   );
 }

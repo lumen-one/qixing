@@ -7,16 +7,16 @@ import '../widgets/reminder_listener.dart';
 import 'app_day.dart';
 import '../app_format.dart';
 import 'app_home.dart';
-import 'app_index.dart';
+import 'app_review.dart';
 
-/// App 的四个屏（`docs/panels/app-home.md`）：首页时间流 / 当天详情 / 索引 / 设置。
+/// App 的四个屏（`docs/panels/app-home.md`）：首页 / 当天详情 / 月度回顾 / 设置。
 ///
 /// 它**不是**面板那四页（灵感 / 今日 / 任务池 / 已完成）：两套共用同一个
 /// `AppController` 与同一份数据，但入口与交互分开——四页只在系统级悬浮面板里。
-enum _AppScreen { home, day, indexPage, settings }
+enum _AppScreen { home, day, review, settings }
 
 /// 安卓壳（§5.1 shells / ui-interaction.md §6 / app-home.md）：
-/// - App 启动落**首页时间流**；设置从右上角进，当天详情与索引从流里进；
+/// - App 启动落**首页**；设置从首页顶栏那颗齿轮进，当天详情与月度回顾从页里进；
 /// - 四页任务清单在**悬浮面板**里（页序见 `ui/panel_pages.dart`），App 内没有
 ///   第二套清单——面板起不来时只提示一句（`panelUnavailableNotice`）；
 /// - **侧边栏本体只有系统级悬浮面板那一套**：贴屏把手恒开（`docs/panels/handle.md`），
@@ -36,7 +36,7 @@ class _AndroidShellState extends State<AndroidShell>
   DateTime? _detailDay;
   DateTime? _indexMonth;
 
-  /// 首页的"滚到某天"请求：索引页点某天后由壳写入，首页消费一次就清。
+  /// 首页的"滚到某天"请求：月度回顾点某天后由壳写入，首页消费一次就清。
   final ValueNotifier<DateTime?> _homeScroll = ValueNotifier<DateTime?>(null);
 
   int _seenSettingsRequest = 0;
@@ -135,15 +135,15 @@ class _AndroidShellState extends State<AndroidShell>
     });
   }
 
-  void _openIndex(DateTime month) {
+  void _openReview(DateTime month) {
     _unfocus();
     setState(() {
       _indexMonth = month;
-      _screen = _AppScreen.indexPage;
+      _screen = _AppScreen.review;
     });
   }
 
-  /// 索引页点某天：回首页并滚到那天（首页自己展开段 / 找最近一条）。
+  /// 月度回顾点某天：回首页并滚到那天（首页自己展开段 / 找最近一条）。
   void _onPickDay(DateTime day) {
     _unfocus();
     setState(() => _screen = _AppScreen.home);
@@ -162,21 +162,12 @@ class _AndroidShellState extends State<AndroidShell>
 
   // ------------------------------------------------------------- 壳
 
-  PreferredSizeWidget _appBar(BuildContext context) {
+  /// 首页不挂 AppBar：顶栏是 `AppHome` 自己画的那一行（`启行` + 齿轮，字号比
+  /// AppBar 大，且跟着页面一起钉在顶上）。
+  PreferredSizeWidget? _appBar(BuildContext context) {
     switch (_screen) {
       case _AppScreen.home:
-        return AppBar(
-          title: const Text('启行'),
-          // 四页清单只在悬浮面板里，标题栏不摆"打开侧边栏"——把手才是入口。
-          automaticallyImplyLeading: false,
-          actions: [
-            IconButton(
-              tooltip: '设置',
-              icon: const Icon(Icons.settings_outlined),
-              onPressed: _openSettings,
-            ),
-          ],
-        );
+        return null;
       case _AppScreen.day:
         return AppBar(
           title: Text(_detailDay == null ? '当天' : dayTitle(_detailDay!)),
@@ -187,9 +178,9 @@ class _AndroidShellState extends State<AndroidShell>
             onPressed: _goHome,
           ),
         );
-      case _AppScreen.indexPage:
+      case _AppScreen.review:
         return AppBar(
-          title: const Text('索引'),
+          title: const Text('回顾'),
           automaticallyImplyLeading: false,
           leading: IconButton(
             tooltip: '返回',
@@ -222,8 +213,8 @@ class _AndroidShellState extends State<AndroidShell>
           day: day,
           onTaskTap: _openTask,
         );
-      case _AppScreen.indexPage:
-        return AppIndex(
+      case _AppScreen.review:
+        return AppMonthReview(
           controller: _c,
           initialMonth: _indexMonth ?? DateTime.now(),
           onPickDay: _onPickDay,
@@ -241,7 +232,7 @@ class _AndroidShellState extends State<AndroidShell>
     return ReminderListener(
       controller: _c,
       child: PopScope(
-        // 详情 / 索引 / 设置：系统返回先回首页，不一步退出应用。
+        // 详情 / 回顾 / 设置：系统返回先回首页，不一步退出应用。
         canPop: _screen == _AppScreen.home,
         onPopInvokedWithResult: (didPop, _) {
           if (!didPop && _screen != _AppScreen.home) _goHome();
@@ -258,7 +249,8 @@ class _AndroidShellState extends State<AndroidShell>
                     controller: _c,
                     scrollRequest: _homeScroll,
                     onOpenDetail: _openDetail,
-                    onOpenIndex: _openIndex,
+                    onOpenIndex: _openReview,
+                    onOpenSettings: _openSettings,
                   ),
                 ),
               ),
