@@ -10,40 +10,48 @@ import 'doc_lint.dart';
 /// - `--strict`：警告也算失败
 /// - `--dump-chapters`：打印每份文档提取到的章节号（调规则时用）
 void main(List<String> args) {
-  final lint = loadRepoDocs();
-  final count = lint.paths.length;
+  exitCode = checkDocs(loadRepoDocs(), args, stdout);
+}
+
+int checkDocs(DocLint lint, List<String> args, StringSink output) {
+  final paths = lint.paths;
+  final missing = ['README.md', 'AGENTS.md', 'docs/AGENTS.md']
+      .where((path) => !paths.contains(path))
+      .toList();
+  if (missing.isNotEmpty) {
+    output.writeln('文档检查失败：缺少必需文档 ${missing.join('、')}。请从仓库内运行。');
+    return 1;
+  }
+  final count = paths.length;
 
   if (args.contains('--dump-chapters')) {
-    for (final path in lint.paths) {
-      stdout.writeln('$path: ${lint.chaptersOf(path)}');
+    for (final path in paths) {
+      output.writeln('$path: ${lint.chaptersOf(path)}');
     }
-    return;
+    return 0;
   }
 
   final problems = lint.run();
 
   if (problems.isEmpty) {
-    stdout.writeln('文档检查通过：$count 个文件，无问题。');
-    return;
+    output.writeln('文档检查通过：$count 个文件，无问题。');
+    return 0;
   }
 
   var currentFile = '';
   for (final p in problems) {
     if (p.file != currentFile) {
       currentFile = p.file;
-      stdout.writeln('\n$currentFile');
+      output.writeln('\n$currentFile');
     }
     final tag = p.severity == LintSeverity.error ? '错误' : '警告';
-    stdout.writeln('  ${p.line.toString().padLeft(4)}  $tag  ${p.message}');
+    output.writeln('  ${p.line.toString().padLeft(4)}  $tag  ${p.message}');
   }
 
   final errors =
       problems.where((p) => p.severity == LintSeverity.error).length;
   final warnings = problems.length - errors;
 
-  stdout.writeln('\n合计：$errors 个错误，$warnings 个警告（$count 个文件）。');
-
-  if (errors > 0 || (args.contains('--strict') && warnings > 0)) {
-    exitCode = 1;
-  }
+  output.writeln('\n合计：$errors 个错误，$warnings 个警告（$count 个文件）。');
+  return errors > 0 || (args.contains('--strict') && warnings > 0) ? 1 : 0;
 }

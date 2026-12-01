@@ -71,6 +71,7 @@ class DocLint {
   List<LintProblem> run() {
     final problems = <LintProblem>[];
     final chapterCache = <String, Set<String>?>{};
+    final anchorCache = <String, Set<String>>{};
 
     for (final entry in _docs.entries) {
       final abs = entry.key;
@@ -82,7 +83,7 @@ class DocLint {
       final text = stripCode(raw);
       final chapterText = stripCode(raw, inlineCode: false);
 
-      problems.addAll(_checkLinks(rel, abs, text));
+      problems.addAll(_checkLinks(rel, abs, text, anchorCache));
       problems.addAll(_checkChapters(rel, abs, chapterText, chapterCache));
       problems.addAll(_checkCodeLinks(rel, raw));
       problems.addAll(_checkStatusWords(rel, text));
@@ -123,32 +124,42 @@ class DocLint {
 
   // ------------------------------------------------------------------ 死链
 
-  List<LintProblem> _checkLinks(String rel, String abs, String text) {
+  List<LintProblem> _checkLinks(
+      String rel, String abs, String text, Map<String, Set<String>> anchors) {
     final problems = <LintProblem>[];
     final lines = text.split('\n');
     for (var i = 0; i < lines.length; i++) {
       for (final m in _linkRe.allMatches(lines[i])) {
         final raw = m.group(1)!.trim();
         if (raw.isEmpty) continue;
-        if (raw.startsWith('http') ||
-            raw.startsWith('https') ||
-            raw.startsWith('mailto:') ||
-            raw.startsWith('#')) {
+        if (raw.startsWith('http:') ||
+            raw.startsWith('https:') ||
+            raw.startsWith('mailto:')) {
           continue;
         }
-        final target = raw.split('#').first;
-        if (target.isEmpty) continue;
+        final hash = raw.indexOf('#');
+        final target = hash < 0 ? raw : raw.substring(0, hash);
+        final fragment = hash < 0 ? '' : raw.substring(hash + 1);
 
-        final resolved = resolvePath(abs, target);
+        final resolved = target.isEmpty ? abs : resolvePath(abs, target);
         if (!_exists(resolved)) {
           problems.add(LintProblem(rel, i + 1, LintSeverity.error,
               '死链：$raw → ${relativePath(root, resolved)}'));
           continue;
         }
+        if (fragment.isNotEmpty && resolved.toLowerCase().endsWith('.md')) {
+          final valid = anchors.putIfAbsent(
+              resolved, () => _markdownAnchors(_contentOf(resolved) ?? ''));
+          if (!valid.contains(_decodeFragment(fragment))) {
+            problems.add(LintProblem(
+                rel, i + 1, LintSeverity.error, '锚点不存在：$raw'));
+            continue;
+          }
+        }
         // 自指：链接的目标就是本文，点下去还在原地。多半是拆文档/搬家时把
         // "附录 B.6" 这类节号机械换成了本文件名——门禁只查"目标在不在"，
         // 这种错它原来看不见。带 `#锚点` 的还能跳到本文某节，算冗余降一档。
-        if (normalizePath(resolved) == normalizePath(abs)) {
+        if (target.isNotEmpty && resolved == abs) {
           problems.add(LintProblem(
               rel,
               i + 1,
@@ -160,6 +171,30 @@ class DocLint {
       }
     }
     return problems;
+  }
+
+  Set<String> _markdownAnchors(String content) {
+    final headings = <String>{};
+    final text = stripCode(content, inlineCode: false);
+    for (final match in _atxHeadingRe.allMatches(text)) {
+      final slug = match.group(1)!
+          .trim()
+          .replaceFirst(RegExp(r'\s+#+$'), '')
+          .replaceAllMapped(
+              RegExp(r'\[([^\]]+)\]\([^)]+\)'), (link) => link.group(1)!)
+          .toLowerCase()
+          .replaceAll(RegExp(r'[^\p{L}\p{M}\p{N}_ -]', unicode: true), '')
+          .replaceAll(' ', '-');
+      var candidate = slug;
+      for (var suffix = 1; !headings.add(candidate); suffix++) {
+        candidate = '$slug-$suffix';
+      }
+    }
+    return {
+      ...headings,
+      for (final match in _htmlAnchorRe.allMatches(stripCode(content)))
+        match.group(1)!,
+    };
   }
 
   // -------------------------------------------------------------- 章节引用
@@ -381,11 +416,20 @@ class DocLint {
 
     for (final entry in byDir.entries) {
       final readmeRel = '${entry.key}/README.md';
-      final readme = _docs[joinPath(root, readmeRel)];
-      if (readme == null) continue;
+      final readmePath = joinPath(root, readmeRel);
+      final readme = _docs[readmePath];
+      if (readme == null) {
+        problems.add(LintProblem(readmeRel, 1, LintSeverity.error,
+            '缺少目录索引 README.md'));
+        continue;
+      }
+      final indexed = {
+        for (final match in _indexLinkRe.allMatches(stripCode(readme)))
+          resolvePath(readmePath, match.group(1)!.trim().split('#').first),
+      };
       for (final name in entry.value) {
         if (name == 'README.md') continue;
-        if (!readme.contains(name)) {
+        if (!indexed.contains(joinPath(root, '${entry.key}/$name'))) {
           problems.add(LintProblem(readmeRel, 1, LintSeverity.error,
               '索引漏了 $name：目录里每份文档都要在 README 里能查到'));
         }
@@ -573,7 +617,21 @@ String relativePath(String root, String absolute) {
 // ---------------------------------------------------------------- 匹配规则
 
 final _linkRe = RegExp(r'\]\(([^)]+)\)');
+final _indexLinkRe = RegExp(r'(?<!!)\[[^\]\n]*\]\(([^)]+)\)');
 final _headingRe = RegExp(r'^#+\s+(\d+(?:\.\d+)*)\.?\s', multiLine: true);
+final _atxHeadingRe = RegExp(r'^ {0,3}#{1,6}[ \t]+(.+)$', multiLine: true);
+final _htmlAnchorRe = RegExp(r'''<a\s+(?:id|name)=["']([^"']+)["']\s*>''');
+
+String _decodeFragment(String fragment) {
+  if (!fragment.contains('%')) return fragment;
+  try {
+    return Uri.decodeComponent(fragment);
+  } on ArgumentError {
+    return fragment;
+  } on FormatException {
+    return fragment;
+  }
+}
 
 /// 任意标题行（用来切章节正文，不要求带编号）。
 final _anyHeadingRe = RegExp(r'^#{1,6}\s');

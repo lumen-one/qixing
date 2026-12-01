@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 
+import '../tool/check_docs.dart' as cli;
 import '../tool/doc_lint.dart';
 
 /// 文档门禁自己的测试。
@@ -11,6 +12,17 @@ import '../tool/doc_lint.dart';
 /// 全部用例都在内存里跑：`DocLint` 不碰磁盘，"文件存在吗"由注入的
 /// `exists` 回答，所以不需要在临时目录里造文件。
 void main() {
+  test('命令行未扫描到必需文档时返回失败', () {
+    for (final docs in [
+      <String, String>{},
+      {'README.md': '# 项目'},
+    ]) {
+      final output = StringBuffer();
+      expect(cli.checkDocs(_lint(docs), ['--strict'], output), 1);
+      expect(output.toString(), contains('缺少必需文档'));
+    }
+  });
+
   // ------------------------------------------------------------------ 死链
 
   group('死链', () {
@@ -25,6 +37,7 @@ void main() {
     test('../ 能上跳一级', () {
       final lint = _lint({
         'docs/panels/a.md': '[架构](../architecture.md)',
+        'docs/panels/README.md': '[甲](a.md)',
         'docs/architecture.md': '# 架构',
       });
       expect(lint.run(), isEmpty);
@@ -51,19 +64,26 @@ void main() {
       expect(problems.single.severity, LintSeverity.warning);
     });
 
-    test('http / mailto / 纯锚点都跳过', () {
+    test('http / mailto 跳过，本地锚点可以指向标题或显式 id', () {
       final lint = _lint({
-        'docs/a.md': '[一](https://x.com) [二](mailto:a@b.c) [三](#某节)',
+        'docs/a.md': '[一](https://x.com) [二](mailto:a@b.c) '
+            '[三](#某节) [四](#details) [五](#%E6%9F%90%E8%8A%82)'
+            '\n\n## 某节\n<a id="details"></a>',
       });
       expect(lint.run(), isEmpty);
     });
 
-    test('带锚点的链接只校验文件名部分', () {
+    test('本地和跨文件链接都检查锚点，代码里的示例锚点无效', () {
       final lint = _lint({
-        'docs/a.md': '[乙](b.md#某节)',
-        'docs/b.md': '# 乙',
+        'docs/a.md': '[甲](#somewhere) [乙](b.md#某节) '
+            '[丙](b.md#existing) [丁](#%ZZ)',
+        'docs/b.md': '# Existing\n\n```md\n## 某节\n```',
       });
-      expect(lint.run(), isEmpty);
+      expect(lint.run().map((p) => p.message), unorderedEquals([
+        contains('#somewhere'),
+        contains('b.md#某节'),
+        contains('#%ZZ'),
+      ]));
     });
   });
 
@@ -83,13 +103,14 @@ void main() {
     test('绕一圈回到自己也算：./ 与 ../ 都归一化', () {
       final lint = _lint({
         'docs/panels/a.md': '[一](./a.md) 与 [二](../panels/a.md)',
+        'docs/panels/README.md': '[甲](a.md)',
       });
       expect(lint.run(), hasLength(2));
       expect(lint.run().every((p) => p.severity == LintSeverity.error), isTrue);
     });
 
     test('带锚点的自指是冗余，降一档警告', () {
-      final lint = _lint({'docs/a.md': '[局限](a.md#已知局限)'});
+      final lint = _lint({'docs/a.md': '[局限](a.md#已知局限)\n\n## 已知局限'});
       final p = lint.run().single;
       expect(p.severity, LintSeverity.warning);
       expect(p.message, contains('(#'));
@@ -99,6 +120,7 @@ void main() {
       final lint = _lint({
         'docs/a.md': '[格式](formats/f.md)',
         'docs/formats/f.md': '# 格式',
+        'docs/formats/README.md': '[格式](f.md)',
       });
       expect(lint.run(), isEmpty);
     });
@@ -154,6 +176,7 @@ void main() {
       final lint = _lint({
         'docs/a.md': '见 [池](panels/pool.md) / §7.0。',
         'docs/panels/pool.md': '## 7.0 分组',
+        'docs/panels/README.md': '[池](pool.md)',
       });
       final p = lint.run().single;
       expect(p.message, contains('本文档'));
@@ -224,7 +247,10 @@ void main() {
     });
 
     test('外部参考豁免', () {
-      final lint = _lint({'docs/references/x.md': '已实现，计划中。'});
+      final lint = _lint({
+        'docs/references/x.md': '已实现，计划中。',
+        'docs/references/README.md': '[参考](x.md)',
+      });
       expect(lint.run(), isEmpty);
     });
 
@@ -363,7 +389,10 @@ void main() {
     });
 
     test('外部参考豁免', () {
-      final lint = _lint({'docs/references/x.md': '4 个版本目录：v0.1.7-rc.2、v0.2.0-rc.2。'});
+      final lint = _lint({
+        'docs/references/x.md': '4 个版本目录：v0.1.7-rc.2、v0.2.0-rc.2。',
+        'docs/references/README.md': '[参考](x.md)',
+      });
       expect(lint.run(), isEmpty);
     });
 
@@ -424,8 +453,18 @@ void main() {
       expect(lint.run(), isEmpty);
     });
 
-    test('没有 README 的目录不查', () {
-      expect(_lint({'docs/refs/a.md': '# 甲'}).run(), isEmpty);
+    test('没有 README 的目录报错误', () {
+      final p = _lint({'docs/refs/a.md': '# 甲'}).run().single;
+      expect(p.file, 'docs/refs/README.md');
+      expect(p.severity, LintSeverity.error);
+    });
+
+    test('文件名、图片和代码示例不能充当索引链接', () {
+      final p = _lint({
+        'docs/refs/README.md': '# 目录\n\na.md、![图片](a.md) 与 `[示例](a.md)`',
+        'docs/refs/a.md': '# 甲',
+      }).run().single;
+      expect(p.message, contains('索引漏了 a.md'));
     });
 
     test('docs/ 根下的文件不归任何目录索引管', () {
@@ -464,9 +503,13 @@ void main() {
     });
 
     test('外部参考是 LF，两条都豁免', () {
-      final lint =
-          DocLint(root: '/repo', exists: (_) => false, enforceCrlf: true)
-            ..add('docs/references/x.md', '# 甲\n混一下\r\n');
+      final lint = DocLint(
+        root: '/repo',
+        exists: (path) => path == '/repo/docs/references/x.md',
+        enforceCrlf: true,
+      )
+        ..add('docs/references/x.md', '# 甲\n混一下\r\n')
+        ..add('docs/references/README.md', '[参考](x.md)');
       expect(lint.run(), isEmpty);
     });
   });
