@@ -37,6 +37,13 @@ void main() {
         .subtract(Duration(days: days));
   }
 
+  /// 本月内的一天。1 号跑的时候 [dayBefore] 的"昨天"已经落到上个月，
+  /// 而月度回顾只统计当月——这两处要点的是本月里的日子。
+  DateTime dayThisMonth() {
+    final now = DateTime.now();
+    return now.day > 1 ? dayBefore(1) : DateTime(now.year, now.month, now.day);
+  }
+
   Future<void> pumpHome(
     WidgetTester tester,
     AppController controller, {
@@ -256,7 +263,7 @@ void main() {
     final controller = await make();
     final now = DateTime.now();
     final month = DateTime(now.year, now.month);
-    await controller.setDailyNote(dayBefore(1), '有一句');
+    await controller.setDailyNote(dayThisMonth(), '有一句');
     DateTime? picked;
     await tester.pumpWidget(testApp(
       home: Scaffold(
@@ -281,7 +288,7 @@ void main() {
         '这个月要做的事');
     expect(find.text('这个月要做的事'), findsOneWidget);
 
-    final y = dayBefore(1);
+    final y = dayThisMonth();
     await tester.tap(
       find.byKey(ValueKey('index-day-${y.year}-${y.month}-${y.day}')),
     );
@@ -441,6 +448,10 @@ void main() {
     await tester.pumpWidget(testApp(home: AndroidShell(controller: controller)));
     await tester.pumpAndSettle();
 
+    // 壳顶栏 + 本月卡 + 今天卡占掉大半屏，日行常在首屏之外；月初时它还落在
+    // 往月那一段，更要先滚进来——不然 tap 打的是屏幕外一个点。
+    await tester.ensureVisible(find.text('昨天那句'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('昨天那句'));
     await tester.pumpAndSettle();
     expect(find.text('完成的事'), findsOneWidget);
