@@ -7,6 +7,7 @@ import '../panels/settings_panel.dart';
 import '../widgets/reminder_listener.dart';
 import 'app_day.dart';
 import '../app_format.dart';
+import '../motion.dart';
 import 'app_home.dart';
 import 'app_review.dart';
 
@@ -270,11 +271,64 @@ class _AndroidShellState extends State<AndroidShell>
                 ),
               ),
               if (_screen != _AppScreen.home)
-                Positioned.fill(child: _screenBody(context)),
+                Positioned.fill(
+                  child: _ScreenEntrance(
+                    key: ValueKey(_screen),
+                    child: _screenBody(context),
+                  ),
+                ),
             ],
           ),
         ),
       ),
+    );
+  }
+}
+
+/// 换屏时正文淡入并上浮 8dp（`enter`）。
+///
+/// 只动正文、不动顶栏与页框：AppBar 归 Scaffold 管，把栏也塞进转场就得把它从
+/// Scaffold 里挪出来，状态栏内边距要自己算。回首页不播——首页一直在下面等着，
+/// 翻出来就是"回到刚才那页"。
+class _ScreenEntrance extends StatefulWidget {
+  final Widget child;
+
+  const _ScreenEntrance({super.key, required this.child});
+
+  @override
+  State<_ScreenEntrance> createState() => _ScreenEntranceState();
+}
+
+class _ScreenEntranceState extends State<_ScreenEntrance>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c =
+      AnimationController(vsync: this, duration: Motion.enter);
+
+  @override
+  void initState() {
+    super.initState();
+    // 时长被"移除动画"压成零时这里直接落到 1，不会留一帧空白。
+    _c.forward();
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _c,
+      builder: (context, child) {
+        final t = Motion.standard.transform(_c.value);
+        return Opacity(
+          opacity: t,
+          child: Transform.translate(offset: Offset(0, 8 * (1 - t)), child: child),
+        );
+      },
+      child: widget.child,
     );
   }
 }
