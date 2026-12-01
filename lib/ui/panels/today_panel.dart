@@ -251,27 +251,38 @@ class TodayPanel extends StatelessWidget {
           (_) => controller.clearNoteFocus(),
         );
       }
-      return const SizedBox.shrink();
+      return _noteRowSlot(child: const SizedBox(width: double.infinity));
     }
     final today = DateTime.now();
     final todayMark = dayMark(today);
     final focused = controller.focusedNoteDay == todayMark;
-    return _DailyNoteRow(
-      key: const ValueKey('daily-note-row'),
-      controller: controller,
-      theme: theme,
-      focused: focused,
-      text: controller.dailyNoteToday,
-      onTap: () {
-        showDailyNoteSheet(
-          context,
-          day: today,
-          initial: controller.noteTextOf(today),
-          onSave: (value) => controller.setDailyNote(today, value),
-        );
-      },
+    return _noteRowSlot(
+      child: _DailyNoteRow(
+        key: const ValueKey('daily-note-row'),
+        controller: controller,
+        theme: theme,
+        focused: focused,
+        text: controller.dailyNoteToday,
+        onTap: () {
+          showDailyNoteSheet(
+            context,
+            day: today,
+            initial: controller.noteTextOf(today),
+            onSave: (value) => controller.setDailyNote(today, value),
+          );
+        },
+      ),
     );
   }
+
+  /// 日签行是今日页唯一会"冒出来"的一行（提醒开 + 过点才出现）：
+  /// 硬插会把下面整片清单顶下去一格，所以高度也走过渡。
+  Widget _noteRowSlot({required Widget child}) => AnimatedSize(
+        duration: Motion.quick,
+        curve: Motion.standard,
+        alignment: Alignment.topCenter,
+        child: child,
+      );
 
   /// 顶部日期行 + 右端的支线入口（§6.12）。
   ///

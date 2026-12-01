@@ -144,7 +144,20 @@ class TaskTile extends StatelessWidget {
               ] else if (number != null) ...[
                 SizedBox(
                   width: 30,
-                  child: Text('$number', style: numberStyle(theme.textTheme)),
+                  // 完成一件后整列编号往前挪，硬切看起来像"闪了一下"；
+                  // 淡进淡出能读出"重新排过队"。
+                  child: AnimatedSwitcher(
+                    duration: Motion.quick,
+                    switchInCurve: Motion.standard,
+                    switchOutCurve: Motion.exit,
+                    layoutBuilder: (current, previous) => Stack(
+                      alignment: Alignment.centerLeft,
+                      children: [...previous, ?current],
+                    ),
+                    child: Text('$number',
+                        key: ValueKey(number),
+                        style: numberStyle(theme.textTheme)),
+                  ),
                 ),
                 const SizedBox(width: 8),
               ] else if (_overdue) ...[
@@ -169,7 +182,7 @@ class TaskTile extends StatelessWidget {
                                 ?.copyWith(fontSize: 15),
                           ),
                         ),
-                        ..._badges(theme, metric),
+                        _badgeSlot(theme, metric),
                       ],
                     ),
                     if (firstNoteLine != null &&
@@ -236,21 +249,50 @@ class TaskTile extends StatelessWidget {
 
   /// 只留两颗状态胶囊（§8）：裕度告急（标准档算出来的）、已推迟。
   /// 逾期件不再叠徽标——组头、左侧红点、时间签颜色已经各说了一遍。
-  List<Widget> _badges(ThemeData theme, TaskMetric? metric) {
-    if (_overdue) return const [];
+  ({String label, Color color})? _badgeSpec(
+      ThemeData theme, TaskMetric? metric) {
+    if (_overdue) return null;
     final infeasible = metric?.displayStatus == TaskDisplayStatus.infeasible;
     // 无排序档没有 metric（不跑调度），snooze 只能从任务自身的状态看。
     final snoozed = metric?.displayStatus == TaskDisplayStatus.snoozed ||
         (controller.isManualSort && task.status == TaskStatus.snoozed);
     if (infeasible) {
-      return [
-        _Badge(label: '裕度告急', color: AppColors.overdueFor(theme.brightness)),
-      ];
+      return (label: '裕度告急', color: AppColors.overdueFor(theme.brightness));
     }
-    if (snoozed) return [const _Badge(label: '已推迟', color: Colors.blueGrey)];
+    if (snoozed) return (label: '已推迟', color: Colors.blueGrey);
     // 工时与『插队』不进列表行（决议见 2026-10-28 卡片）：插队由位置表达，
     // 工时在编辑表单里看（无排序档不看工时，编辑里也没有那一行）。
-    return const [];
+    return null;
+  }
+
+  /// 胶囊位：出现与消失都走 [Motion.quick]，宽度横向收放。
+  ///
+  /// 不纵向伸缩——行高一变整条清单跟着往下挪一格，看着像"挤了一下"；
+  /// 横着长出来，标题文字只会顺势让位，不动行高。
+  Widget _badgeSlot(ThemeData theme, TaskMetric? metric) {
+    final spec = _badgeSpec(theme, metric);
+    return AnimatedSwitcher(
+      duration: Motion.quick,
+      switchInCurve: Motion.standard,
+      switchOutCurve: Motion.exit,
+      layoutBuilder: (current, previous) => Stack(
+        alignment: Alignment.centerLeft,
+        children: [...previous, ?current],
+      ),
+      transitionBuilder: (child, animation) => FadeTransition(
+        opacity: animation,
+        child: SizeTransition(
+          sizeFactor: animation,
+          axis: Axis.horizontal,
+          alignment: Alignment.centerLeft,
+          child: child,
+        ),
+      ),
+      child: spec == null
+          ? const SizedBox(key: ValueKey('badge-none'))
+          : _Badge(
+              key: ValueKey(spec.label), label: spec.label, color: spec.color),
+    );
   }
 }
 
@@ -315,7 +357,7 @@ class _Badge extends StatelessWidget {
   final String label;
   final Color color;
 
-  const _Badge({required this.label, required this.color});
+  const _Badge({super.key, required this.label, required this.color});
 
   @override
   Widget build(BuildContext context) {
