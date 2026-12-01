@@ -48,6 +48,9 @@
   `状态：已被 <新卡片> 取代`，内容留着不删（它是这段历史的唯一载体）。
 - **机制还在跑** → 卡片必须还在，而且必须准确。机制改了而卡片没改，比没有卡片更糟。
 
+新增或替换决策时，在同一次改动里查同主题的旧卡，并更新本索引的状态和指向。
+索引只写主题与替代关系，具体行为由契约页和相应卡片说明。
+
 ## 现在有哪些
 
 | 卡片 | 主题 |
@@ -61,7 +64,7 @@
 | [2026-10-25-branch.md](2026-10-25-branch.md) | 支线与编排共用一块覆盖页，数据各是各的 |
 | [2026-10-25-mainline-month-note.md](2026-10-25-mainline-month-note.md) | 月记单独一段：不把整月折成一条圈 |
 | [2026-10-28-calendar-three-dots.md](2026-10-28-calendar-three-dots.md) | 日历的点分三色：按类型配、按明度分三层 |
-| [2026-10-28-create-month-calendar.md](2026-10-28-create-month-calendar.md) | 新建第 1 页是月历：点某天即落定，时刻按类型取默认 |
+| [2026-10-28-create-month-calendar.md](2026-10-28-create-month-calendar.md) | 新建先选日期（选日期后的时刻流程已由 [11 月 28 日决策](2026-11-28-create-time-before-form.md) 取代） |
 | [2026-10-28-mode-as-information-depth.md](2026-10-28-mode-as-information-depth.md) | 两档调度模式 = 信息深度的阶梯，界面按档裁剪、数据不留空白 |
 | [2026-10-28-tile-time-and-detail-slim.md](2026-10-28-tile-time-and-detail-slim.md) | 清单行右端只报时间，详情卡只留看 |
 | [2026-10-29-plan-reminder.md](2026-10-29-plan-reminder.md) | 编排条目到点发静音消息，不变成任务 |

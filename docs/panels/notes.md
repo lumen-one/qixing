@@ -1,6 +1,6 @@
 # 6.2 灵感页
 
-- 数据源：用户在 Obsidian 维护的一篇 Markdown（文件名随意，路径设置里可配，[UI 文档](../ui-interaction.md) §9 第 5 条）；
+- 数据源：用户在 Obsidian 维护的一篇 Markdown（文件名随意，路径设置里可配，[灵感文件路径](../ui-interaction.md#notes-file)）；
   App 与 Obsidian **读写同一份文件**——连接形式仍然只是"多一个入口"，
   不做插件、不接管 vault。
   - 路径必须是**真实文件路径**（`/storage/…/灵感.md`）：安卓选文件走原生 SAF，把
