@@ -32,6 +32,9 @@ abstract final class Motion {
   /// 日签定位后的闪烁衰减，不是过渡。
   static Duration get flash => _at(1200);
 
+  /// 首帧错峰入场时相邻两项的间隔。只把入场排开，本身不是一次过渡。
+  static Duration get stagger => _at(40);
+
   /// 悬浮面板静止松手后补满：起点越靠内越慢，120–220ms。
   ///
   /// 接着速度的那一支不按时长收，走临界阻尼弹簧（`overlay_panel_shell.dart`）。

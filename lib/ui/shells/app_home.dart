@@ -42,10 +42,23 @@ class AppHome extends StatefulWidget {
   State<AppHome> createState() => _AppHomeState();
 }
 
-class _AppHomeState extends State<AppHome> {
+class _AppHomeState extends State<AppHome> with TickerProviderStateMixin {
   final ScrollController _scroll = ScrollController();
   final Set<String> _expanded = {};
+
+  /// 由"回首页定位"触发的展开：那一次不做过渡，否则 `ensureVisible` 量的是展开前的位置。
+  final Set<String> _instant = {};
   final Map<String, GlobalKey> _keys = {};
+
+  /// 首帧入场与定位闪烁。前者只在 initState 播一次，后者由滚到某天触发。
+  late final AnimationController _introCtrl;
+  late final AnimationController _flash;
+
+  /// 被闪烁的那张卡的 `_itemKey`；播完清空。
+  String? _flashKey;
+
+  /// 参与首帧错峰的项数（本月卡算第 0 项）。再往下本来就落在首屏之外。
+  static const int _introSpan = 6;
 
   Timeline? _timeline;
 
@@ -55,6 +68,19 @@ class _AppHomeState extends State<AppHome> {
   void initState() {
     super.initState();
     widget.scrollRequest.addListener(_onScrollRequest);
+    _introCtrl = AnimationController(vsync: this, value: 1);
+    _flash = AnimationController(vsync: this)
+      ..addStatusListener((status) {
+        if (status == AnimationStatus.dismissed && _flashKey != null && mounted) {
+          setState(() => _flashKey = null);
+        }
+      });
+    final total = _introTotal;
+    if (total > Duration.zero) {
+      _introCtrl.duration = total;
+      _introCtrl.value = 0;
+      _introCtrl.forward();
+    }
   }
 
   @override
@@ -69,6 +95,8 @@ class _AppHomeState extends State<AppHome> {
   @override
   void dispose() {
     widget.scrollRequest.removeListener(_onScrollRequest);
+    _introCtrl.dispose();
+    _flash.dispose();
     _scroll.dispose();
     super.dispose();
   }
@@ -123,9 +151,16 @@ class _AppHomeState extends State<AppHome> {
       final segKey = _itemKey(segment);
       final hasRow = segment.notes.any((n) => isSameDay(n.day, day));
       if (hasRow && !_expanded.contains(segKey)) {
-        setState(() => _expanded.add(segKey));
+        setState(() {
+          _instant.add(segKey);
+          _expanded.add(segKey);
+        });
       }
-      _scrollToKey(hasRow ? _segmentNoteKey(segment, day) : segKey);
+      // 落在段内的行时闪烁仍打在段卡上：行在卡里，卡才是"你在这一段"。
+      _scrollToKey(
+        hasRow ? _segmentNoteKey(segment, day) : segKey,
+        flash: segKey,
+      );
       return;
     }
 
@@ -133,12 +168,17 @@ class _AppHomeState extends State<AppHome> {
     if (nearest != null) _scrollToKey(_itemKey(nearest));
   }
 
-  void _scrollToKey(String key) {
+  void _scrollToKey(String key, {String? flash}) {
     // 只登记 post-frame 回调不会把帧排上（它会一直等下一帧），换了屏或刚展开段卡时
     // 这里可能正好没有别的动画在跑，所以显式要一帧。
     WidgetsBinding.instance.ensureVisualUpdate();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      // 定位触发的展开已经在上一帧落位，后面的重建照常走过渡。
+      if (_instant.isNotEmpty) {
+        _instant.clear();
+        setState(() {});
+      }
       final ctx = _keys[key]?.currentContext;
       if (ctx == null) return;
       Scrollable.ensureVisible(
@@ -147,7 +187,82 @@ class _AppHomeState extends State<AppHome> {
         curve: Motion.standard,
         alignment: 0.12,
       );
+      _flashAt(flash ?? key);
     });
+  }
+
+  // ------------------------------------------------------------------ 动效
+
+  /// 首帧入场的总长：六项错峰走完，最后一项再走一次 [Motion.enter]。
+  Duration get _introTotal => Motion.enter + Motion.stagger * _introSpan;
+
+  /// 第 [index] 项的首帧入场：淡入并从下方 14dp 落位。
+  ///
+  /// 只有一条控制器，错峰靠 [Interval] 算：时间流一天一变，条目自己存动画状态就得在
+  /// 插入 / 删除时对账，反而是 bug 来源。整段走完后开销归零。
+  Widget _intro(int index, Widget child) {
+    final total = _introTotal.inMilliseconds;
+    if (total == 0) return child;
+    final span = _introSpan == 0 ? 1 : _introSpan;
+    final i = index.clamp(0, span);
+    final step = Motion.stagger.inMilliseconds;
+    final start = i * step / total;
+    final end = ((i * step + Motion.enter.inMilliseconds) / total).clamp(0.0, 1.0);
+    final curve = Interval(start, end, curve: Motion.standard);
+    return AnimatedBuilder(
+      animation: _introCtrl,
+      builder: (context, inner) {
+        final t = curve.transform(_introCtrl.value);
+        return Opacity(
+          opacity: t,
+          child: Transform.translate(offset: Offset(0, 14 * (1 - t)), child: inner),
+        );
+      },
+      child: child,
+    );
+  }
+
+  /// 件数条一格的点亮程度：入场 50% 之后开始，逐格亮起，格子多时步长自动压小。
+  double _cellLit(int index, double step) {
+    if (_introCtrl.value >= 1) return 1;
+    final t = (_introCtrl.value - 0.5 - step * index) / 0.18;
+    return Motion.standard.transform(t.clamp(0.0, 1.0));
+  }
+
+  /// 从月度回顾滚过来的那张卡浮一层强调色淡底，一秒多磨掉（与今日页日签定位同一套）。
+  void _flashAt(String key) {
+    setState(() => _flashKey = key);
+    _flash.value = 1;
+    _flash.animateTo(0, duration: Motion.flash, curve: Motion.decay);
+  }
+
+  /// 卡片外面套一层会淡出强调色淡底。这一层常驻：按需增删父级会把卡里的编辑态
+  /// （今天那句话）连元素一起掀掉，闪完那一秒正好落在编辑中途。
+  Widget _withFlash(String key, Widget card, {double radius = 18}) {
+    return Stack(
+      children: [
+        card,
+        Positioned.fill(
+          child: IgnorePointer(
+            child: AnimatedBuilder(
+              animation: _flash,
+              builder: (context, _) {
+                if (_flashKey != key || _flash.value == 0) {
+                  return const SizedBox.shrink();
+                }
+                return DecoratedBox(
+                  decoration: BoxDecoration(
+                    color:
+                        AppColors.accent.withValues(alpha: 0.10 * _flash.value),
+                    borderRadius: BorderRadius.circular(radius),
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
+      ],
+    );
   }
 
   // ------------------------------------------------------------------ 颜色
@@ -182,9 +297,9 @@ class _AppHomeState extends State<AppHome> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      if (card != null) _monthCard(theme, card),
+                      if (card != null) _intro(0, _monthCard(theme, card)),
                       if (timeline.hasEntries) ...[
-                        _activityHeader(theme),
+                        _intro(1, _activityHeader(theme)),
                         _timelineList(theme, timeline.items),
                       ],
                     ],
@@ -236,9 +351,8 @@ class _AppHomeState extends State<AppHome> {
   // ------------------------------------------------------------------ 本月卡
 
   Widget _monthCard(ThemeData theme, TimelineMonthCard item) {
-    return Container(
-      key: _key(_itemKey(item)),
-      margin: const EdgeInsets.fromLTRB(14, 8, 14, 18),
+    final key = _itemKey(item);
+    final card = Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: AppSurface.bigCard(theme),
@@ -267,6 +381,11 @@ class _AppHomeState extends State<AppHome> {
           _todayCard(theme, item.today),
         ],
       ),
+    );
+    return Padding(
+      key: _key(key),
+      padding: const EdgeInsets.fromLTRB(14, 8, 14, 18),
+      child: _withFlash(key, card, radius: 26),
     );
   }
 
@@ -377,10 +496,16 @@ class _AppHomeState extends State<AppHome> {
             Positioned.fill(
               child: Align(
                 alignment: Alignment.centerLeft,
-                child: FractionallySizedBox(
-                  widthFactor: v,
-                  heightFactor: 1,
-                  child: ColoredBox(color: AppColors.accent),
+                // 入场时从 0 走到当前值，之后数值变了也走过渡（跨月或改了天数）。
+                child: TweenAnimationBuilder<double>(
+                  tween: Tween(begin: 0, end: v),
+                  duration: Motion.settle,
+                  curve: Motion.standard,
+                  builder: (context, w, _) => FractionallySizedBox(
+                    widthFactor: w,
+                    heightFactor: 1,
+                    child: ColoredBox(color: AppColors.accent),
+                  ),
                 ),
               ),
             ),
@@ -463,23 +588,31 @@ class _AppHomeState extends State<AppHome> {
           ),
           if (total > 0) ...[
             const SizedBox(height: 10),
-            Row(
-              children: [
-                for (var i = 0; i < total; i++) ...[
-                  if (i > 0) const SizedBox(width: 4),
-                  Expanded(
-                    child: Container(
-                      height: 6,
-                      decoration: BoxDecoration(
-                        color: i < today.completed
-                            ? accent
-                            : accent.withValues(alpha: _dark ? 0.22 : 0.18),
-                        borderRadius: BorderRadius.circular(3),
+            // 入场后半段逐格点亮：卡片先落位，完成的部分再一格一格亮起来。
+            AnimatedBuilder(
+              animation: _introCtrl,
+              builder: (context, _) {
+                final rest = accent.withValues(alpha: _dark ? 0.22 : 0.18);
+                final step = (0.35 / total).clamp(0.0, 0.035);
+                return Row(
+                  children: [
+                    for (var i = 0; i < total; i++) ...[
+                      if (i > 0) const SizedBox(width: 4),
+                      Expanded(
+                        child: Container(
+                          height: 6,
+                          decoration: BoxDecoration(
+                            color: i < today.completed
+                                ? Color.lerp(rest, accent, _cellLit(i, step))
+                                : rest,
+                            borderRadius: BorderRadius.circular(3),
+                          ),
+                        ),
                       ),
-                    ),
-                  ),
-                ],
-              ],
+                    ],
+                  ],
+                );
+              },
             ),
           ],
         ],
@@ -550,7 +683,9 @@ class _AppHomeState extends State<AppHome> {
         Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            for (final item in entries) _timelineItem(theme, item),
+            // 本月卡与"近期活动"标题占了第 0、1 项，条目从第 2 项开始错峰。
+            for (final (i, item) in entries.indexed)
+              _intro(2 + i, _timelineItem(theme, item)),
           ],
         ),
       ],
@@ -653,8 +788,12 @@ class _AppHomeState extends State<AppHome> {
                         style: theme.textTheme.bodySmall
                             ?.copyWith(fontSize: 12, color: muted),
                       ),
-                      Icon(expanded ? Icons.expand_less : Icons.expand_more,
-                          size: 18, color: muted),
+                      AnimatedRotation(
+                        turns: expanded ? 0.5 : 0,
+                        duration: Motion.quick,
+                        curve: Motion.standard,
+                        child: Icon(Icons.expand_more, size: 18, color: muted),
+                      ),
                     ],
                   )
                 : Text(
@@ -671,9 +810,17 @@ class _AppHomeState extends State<AppHome> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         InkWell(onTap: hasRows ? toggle : null, child: head),
-        if (expanded)
-          for (final note in item.notes)
-            _segmentNote(theme, item, note, muted),
+        _Collapsible(
+          expanded: expanded,
+          animate: !_instant.contains(key),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final note in item.notes)
+                _segmentNote(theme, item, note, muted),
+            ],
+          ),
+        ),
       ],
     );
 
@@ -707,7 +854,7 @@ class _AppHomeState extends State<AppHome> {
           Expanded(
             child: Padding(
               padding: const EdgeInsets.only(right: 14),
-              child: card,
+              child: _withFlash(key, card),
             ),
           ),
         ],
@@ -848,7 +995,7 @@ class _AppHomeState extends State<AppHome> {
           Expanded(
             child: Padding(
               padding: const EdgeInsets.only(right: 14),
-              child: card,
+              child: _withFlash(_itemKey(item), card),
             ),
           ),
         ],
@@ -957,6 +1104,77 @@ class _AppHomeState extends State<AppHome> {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// 段卡里的行：展开时撑开并淡入；收起时先留着行、等高度收完再摘掉——直接换掉子件
+/// 的话，收起看起来是"一块空白在缩"。
+class _Collapsible extends StatefulWidget {
+  final bool expanded;
+
+  /// 定位跳转触发的展开不做过渡：`ensureVisible` 要量的是展开后的位置。
+  final bool animate;
+
+  final Widget child;
+
+  const _Collapsible({
+    required this.expanded,
+    required this.animate,
+    required this.child,
+  });
+
+  @override
+  State<_Collapsible> createState() => _CollapsibleState();
+}
+
+class _CollapsibleState extends State<_Collapsible>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(
+    vsync: this,
+    duration: Motion.settle,
+    value: widget.expanded ? 1 : 0,
+  )..addStatusListener(_onStatus);
+
+  late final Animation<double> _size =
+      _c.drive(CurveTween(curve: Motion.standard));
+
+  void _onStatus(AnimationStatus status) {
+    // 收完了才把行摘掉（build 里看 isDismissed）。
+    if (status == AnimationStatus.dismissed) setState(() {});
+  }
+
+  @override
+  void didUpdateWidget(covariant _Collapsible old) {
+    super.didUpdateWidget(old);
+    if (old.expanded == widget.expanded) return;
+    if (!widget.animate) {
+      _c.value = widget.expanded ? 1 : 0;
+      setState(() {});
+      return;
+    }
+    if (widget.expanded) {
+      _c.forward();
+    } else {
+      _c.reverse();
+    }
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!widget.expanded && _c.isDismissed) {
+      return const SizedBox(width: double.infinity);
+    }
+    return SizeTransition(
+      sizeFactor: _size,
+      alignment: Alignment.topCenter,
+      child: FadeTransition(opacity: _size, child: widget.child),
     );
   }
 }
