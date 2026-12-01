@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../../domain/routine.dart';
 import '../../domain/task.dart';
 import '../app_controller.dart';
+import '../motion.dart';
 import '../theme.dart';
 import '../widgets/month_calendar.dart';
 import '../widgets/task_actions.dart';
@@ -180,8 +181,8 @@ class _CalendarDialogState extends State<_CalendarDialog> {
             const Divider(height: 1),
             Flexible(
               child: AnimatedSize(
-                duration: const Duration(milliseconds: 220),
-                curve: Curves.easeOutCubic,
+                duration: Motion.settle,
+                curve: Motion.standard,
                 alignment: Alignment.topCenter,
                 child: _selected == null
                     ? Padding(

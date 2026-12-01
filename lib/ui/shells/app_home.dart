@@ -5,6 +5,7 @@ import '../../application/today_view.dart' show dayMark;
 import '../../domain/logbook.dart';
 import '../app_controller.dart';
 import '../app_surface.dart';
+import '../motion.dart';
 import '../theme.dart';
 import '../widgets/inline_note.dart';
 import '../app_format.dart';
@@ -142,8 +143,8 @@ class _AppHomeState extends State<AppHome> {
       if (ctx == null) return;
       Scrollable.ensureVisible(
         ctx,
-        duration: const Duration(milliseconds: 260),
-        curve: Curves.easeOutCubic,
+        duration: Motion.enter,
+        curve: Motion.standard,
         alignment: 0.12,
       );
     });

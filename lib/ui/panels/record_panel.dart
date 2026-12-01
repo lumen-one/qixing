@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../../domain/logbook.dart';
 import '../app_controller.dart';
 import '../dialogs/daily_note_sheet.dart';
+import '../motion.dart';
 import '../theme.dart';
 
 const List<String> _weekLabels = ['一', '二', '三', '四', '五', '六', '日'];
@@ -491,8 +492,8 @@ class _RecordPanelState extends State<RecordPanel> {
         if (ctx == null || !ctx.mounted) return;
         Scrollable.ensureVisible(
           ctx,
-          duration: const Duration(milliseconds: 240),
-          curve: Curves.easeOutCubic,
+          duration: Motion.enter,
+          curve: Motion.standard,
           alignment: 0.15,
         );
       });

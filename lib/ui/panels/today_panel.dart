@@ -8,6 +8,7 @@ import '../../domain/task.dart';
 import '../app_controller.dart';
 import '../dialogs/daily_note_sheet.dart';
 import '../dialogs/task_detail_sheet.dart';
+import '../motion.dart';
 import '../theme.dart';
 import '../widgets/task_actions.dart';
 import '../widgets/task_selection.dart';
@@ -530,7 +531,7 @@ class _DailyNoteRowState extends State<_DailyNoteRow>
     _clear?.cancel();
     _flash.value = 1;
     _flash.animateTo(0,
-        duration: const Duration(milliseconds: 1200), curve: Curves.easeOut);
+        duration: Motion.flash, curve: Motion.decay);
     // 动画走完再清：中途被别的定位覆盖时，controller 里已经是新值，清掉的是旧的。
     _clear = Timer(const Duration(milliseconds: 1250), () {
       if (mounted) widget.controller.clearNoteFocus();

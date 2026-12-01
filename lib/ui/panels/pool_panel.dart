@@ -5,6 +5,7 @@ import '../../domain/task.dart';
 import '../app_controller.dart';
 import '../dialogs/routine_edit_dialog.dart';
 import '../dialogs/task_detail_sheet.dart';
+import '../motion.dart';
 import '../theme.dart';
 import '../time_format.dart';
 import '../widgets/task_actions.dart';
@@ -356,7 +357,7 @@ class _PoolSearchBarState extends State<_PoolSearchBar>
     with SingleTickerProviderStateMixin {
   late final AnimationController _ctrl = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 200),
+    duration: Motion.settle,
   )..value = widget.controller.poolSearchOpen ? 1 : 0;
 
   @override
@@ -421,7 +422,7 @@ class _PoolSearchBarState extends State<_PoolSearchBar>
   void _settleTo(double value) {
     if (!mounted) return;
     _ctrl.animateTo(value,
-        curve: value >= 1 ? Curves.easeOutCubic : Curves.easeInCubic);
+        curve: value >= 1 ? Motion.standard : Motion.exit);
   }
 
   @override

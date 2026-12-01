@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../app_controller.dart';
 import '../dialogs/calendar_dialog.dart';
+import '../motion.dart';
 import '../panel_pages.dart';
 import '../panels/settings_panel.dart';
 import '../panels/side_panel.dart';
@@ -77,8 +78,8 @@ class _DesktopShellState extends State<DesktopShell> {
     if (!_pageCtrl.hasClients) return;
     _pageCtrl.animateToPage(
       widget.controller.focusPage,
-      duration: const Duration(milliseconds: 220),
-      curve: Curves.easeOutCubic,
+      duration: Motion.enter,
+      curve: Motion.standard,
     );
   }
 

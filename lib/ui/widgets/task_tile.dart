@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../domain/schedule.dart';
 import '../../domain/task.dart';
 import '../app_controller.dart';
+import '../motion.dart';
 import '../theme.dart';
 import '../time_format.dart';
 
@@ -276,8 +277,8 @@ class _SelectMark extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return AnimatedContainer(
-      duration: const Duration(milliseconds: 180),
-      curve: Curves.easeOutCubic,
+      duration: Motion.quick,
+      curve: Motion.standard,
       width: 22,
       height: 22,
       decoration: BoxDecoration(

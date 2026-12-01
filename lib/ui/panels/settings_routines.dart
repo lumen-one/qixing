@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../domain/routine.dart';
 import '../app_controller.dart';
 import '../dialogs/routine_edit_dialog.dart';
+import '../motion.dart';
 import '../theme.dart';
 
 /// 设置页「周期任务（routines.md）」区：规则列表 + 新建按钮。
@@ -54,9 +55,9 @@ class _SettingsRoutinesSectionState extends State<SettingsRoutinesSection> {
       final ctx = _routineKeys[id]?.currentContext;
       if (ctx == null) return;
       Scrollable.ensureVisible(ctx,
-          duration: const Duration(milliseconds: 320),
+          duration: Motion.travel,
           alignment: 0.15,
-          curve: Curves.easeOutCubic);
+          curve: Motion.standard);
     });
   }
 

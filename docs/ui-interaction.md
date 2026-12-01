@@ -411,13 +411,15 @@ status / snoozedUntil / metadata / created。下面几条值得单独说：
   | `base` | 200ms | 退场 `exit` / 弹回 `standard` | 覆盖页退出、松手弹回、清单行离开 |
   | `settle` | 220ms | `standard` | 尺寸与外观：`AnimatedSize`、页序圆点换色、速记标签切换 |
   | `enter` | 260ms | `standard` | 进场与位移：面板滑入、跳页、覆盖页进入、覆盖页内翻页 |
-  | `travel` | 320ms | `standard` | 长距离位移：`ensureVisible` 滚动定位、大块内容换位 |
+  | `travel` | 320ms | `standard` | 长距离位移：跨一屏以上的滚动定位、整块内容换位 |
 
   曲线只有三种：`standard` = `Curves.easeOutCubic`，`exit` = `Curves.easeInCubic`，
   `fade` = `Curves.linear`。**不做回弹**。
 
-  两处不进档位：跟手补满 `60ms + 140ms × 剩余行程`（由手指决定）；快记从方块展开成输入条
-  360ms 两段（前 60% 走位、后 40% 展开，走位是屏宽量级）。
+  三处不进档位：**跟手补满**静止松手时是 `120 + 100 × (1 − 起点)`（起点越靠内越慢），
+  接着手指速度的那一支不按时长收、走临界阻尼弹簧（不越过终点，也就不回弹）；**快记展开**
+  360ms 两段（前 60% 走位、后 40% 展开，走位是屏宽量级）；**日签定位闪烁** 1200ms 的衰减，
+  它不是过渡。
 
   动效只影响过程、不影响结果：动画停下时的几何与无动画时一致。跟手段 1:1 不插值，松手才
   开始补。系统开着「移除动画」（`MediaQuery.disableAnimations`）时全部按 `instant`。新增动效

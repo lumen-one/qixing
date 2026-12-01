@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'motion.dart';
+
 /// 视觉规范（ui-interaction.md §8）：橙做强调色 + 中性底（纸白/深灰双模式）。
 /// 橙只给关键元素：编号、确认键、"今日会响"徽标、裕度告急、逾期标记。
 ///
@@ -276,8 +278,8 @@ class FadeIn extends StatelessWidget {
   @override
   Widget build(BuildContext context) => TweenAnimationBuilder<double>(
         tween: Tween(begin: 0, end: 1),
-        duration: const Duration(milliseconds: 260),
-        curve: Curves.easeOutCubic,
+        duration: Motion.enter,
+        curve: Motion.standard,
         builder: (context, value, child) => Opacity(
           opacity: value,
           child: Transform.translate(
@@ -304,11 +306,11 @@ Future<T?> showScaledDialog<T>({
       barrierDismissible: barrierDismissible,
       barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
       barrierColor: Colors.black54,
-      transitionDuration: const Duration(milliseconds: 220),
+      transitionDuration: Motion.settle,
       pageBuilder: (context, _, _) => builder(context),
       transitionBuilder: (context, animation, _, child) {
         final curved =
-            CurvedAnimation(parent: animation, curve: Curves.easeOutCubic);
+            CurvedAnimation(parent: animation, curve: Motion.standard);
         return FadeTransition(
           opacity: curved,
           child: ScaleTransition(

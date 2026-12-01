@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../application/notes_markdown.dart';
 import '../../domain/speednote.dart';
 import '../app_controller.dart';
+import '../motion.dart';
 import '../theme.dart';
 import '../widgets/notes_blocks.dart';
 
@@ -156,8 +157,8 @@ class _SpeedNoteOverlayState extends State<SpeedNoteOverlay> {
       if (ctx == null || !ctx.mounted) return;
       Scrollable.ensureVisible(
         ctx,
-        duration: const Duration(milliseconds: 200),
-        curve: Curves.easeOutCubic,
+        duration: Motion.base,
+        curve: Motion.standard,
         alignment: 0.5,
       );
     });
@@ -344,8 +345,8 @@ class _SpeedNoteOverlayState extends State<SpeedNoteOverlay> {
     if (ctx != null) {
       Scrollable.ensureVisible(
         ctx,
-        duration: const Duration(milliseconds: 220),
-        curve: Curves.easeOutCubic,
+        duration: Motion.settle,
+        curve: Motion.standard,
         alignment: 0.02,
       );
     }
@@ -517,8 +518,8 @@ class _SpeedNoteOverlayState extends State<SpeedNoteOverlay> {
             onTap: () => unawaited(_select(n.id)),
             onLongPress: () => unawaited(_renameTab(n)),
             child: AnimatedContainer(
-              duration: const Duration(milliseconds: 220),
-              curve: Curves.easeOutCubic,
+              duration: Motion.settle,
+              curve: Motion.standard,
               constraints: const BoxConstraints(minWidth: 44, maxWidth: 148),
               height: 30,
               padding: EdgeInsets.only(left: 9, right: active ? 1 : 9),

@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 
 import '../../application/settings.dart';
 import '../app_controller.dart';
+import '../motion.dart';
 import '../panel_pages.dart';
 import '../theme.dart';
 import '../widgets/panel_dock.dart';
@@ -166,7 +167,7 @@ class _SidePanelState extends State<SidePanel> {
                         child: AnimatedBuilder(
                           animation: widget.pageCtrl,
                           builder: (context, _) => AnimatedSwitcher(
-                            duration: const Duration(milliseconds: 180),
+                            duration: Motion.quick,
                             child: Text(
                               _pageNames[_currentPage],
                               key: ValueKey(_pageNames[_currentPage]),
@@ -398,8 +399,8 @@ class _SidePanelState extends State<SidePanel> {
         height: 28,
         child: Center(
           child: AnimatedContainer(
-            duration: const Duration(milliseconds: 220),
-            curve: Curves.easeOutCubic,
+            duration: Motion.settle,
+            curve: Motion.standard,
             width: 7,
             height: 7,
             decoration: BoxDecoration(
@@ -449,8 +450,8 @@ class _SidePanelState extends State<SidePanel> {
   void _pageTo(int page) {
     if (!widget.pageCtrl.hasClients) return;
     widget.pageCtrl.animateToPage(page.clamp(0, PanelPage.values.length - 1),
-        duration: const Duration(milliseconds: 260),
-        curve: Curves.easeOutCubic);
+        duration: Motion.enter,
+        curve: Motion.standard);
   }
 }
 
@@ -489,8 +490,8 @@ class _MainlineReveal extends StatefulWidget {
 class _MainlineRevealState extends State<_MainlineReveal>
     with SingleTickerProviderStateMixin {
   /// 进场比退场慢：推上来要有分量，收回去要利落。
-  static const Duration _enter = Duration(milliseconds: 260);
-  static const Duration _exit = Duration(milliseconds: 200);
+  static Duration get _enter => Motion.enter;
+  static Duration get _exit => Motion.base;
 
   /// 覆盖页高度：上滑行程是像素，得换成 SlideTransition 要的比例。
   double _height = 0;
@@ -511,8 +512,8 @@ class _MainlineRevealState extends State<_MainlineReveal>
     end: Offset.zero,
   ).animate(CurvedAnimation(
     parent: _ctrl,
-    curve: Curves.easeOutCubic,
-    reverseCurve: Curves.easeInCubic,
+    curve: Motion.standard,
+    reverseCurve: Motion.exit,
   ));
 
   @override
@@ -536,7 +537,7 @@ class _MainlineRevealState extends State<_MainlineReveal>
   /// 松手：关掉了交给 `didUpdateWidget` 播退场；没关成（编辑态守卫拦下）就弹回。
   void _onExiting() {
     if (!mounted || widget.exiting.value || !widget.open) return;
-    _ctrl.animateTo(1, duration: _exit, curve: Curves.easeOutCubic);
+    _ctrl.animateTo(1, duration: _exit, curve: Motion.standard);
   }
 
   void _onStatus(AnimationStatus status) {
@@ -637,7 +638,7 @@ class PullOverlayReveal extends StatefulWidget {
 class _PullOverlayRevealState extends State<PullOverlayReveal>
     with SingleTickerProviderStateMixin {
   /// 松手后的补满 / 弹回（与主线的退场同一档）。
-  static const Duration _settle = Duration(milliseconds: 200);
+  static Duration get _settle => Motion.base;
 
   /// 在 initState 里建：写成 `late final … = AnimationController(...)` 的话，藏起来
   /// 的时候没人碰过它，第一次碰恰好是 dispose —— 那时元素已经 deactivate，
@@ -701,7 +702,7 @@ class _PullOverlayRevealState extends State<PullOverlayReveal>
         _ctrl.value = 1;
       } else {
         _ctrl.animateTo(widget.open ? 1 : 0,
-            duration: _settle, curve: Curves.easeOutCubic);
+            duration: _settle, curve: Motion.standard);
       }
     }
   }
@@ -718,7 +719,7 @@ class _PullOverlayRevealState extends State<PullOverlayReveal>
   void _onDragging() {
     if (!mounted || widget.dragging.value) return;
     _ctrl.animateTo(widget.open ? 1 : 0,
-        duration: _settle, curve: Curves.easeOutCubic);
+        duration: _settle, curve: Motion.standard);
   }
 
   /// 跟手退出：时间轴推掉多少，覆盖页就往上藏多少。
@@ -733,7 +734,7 @@ class _PullOverlayRevealState extends State<PullOverlayReveal>
   /// 松手：关掉了交给 `didUpdateWidget` 播退场；没够阈值就弹回全开。
   void _onExiting() {
     if (!mounted || widget.exiting.value || !widget.open) return;
-    _ctrl.animateTo(1, duration: _settle, curve: Curves.easeOutCubic);
+    _ctrl.animateTo(1, duration: _settle, curve: Motion.standard);
   }
 
   @override
@@ -814,7 +815,7 @@ class _QuickNoteLayerState extends State<QuickNoteLayer>
     super.initState();
     _ctrl = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 360),
+      duration: Motion.expand,
     )
       ..addStatusListener((status) {
         if (status != AnimationStatus.completed || !mounted) return;
@@ -874,9 +875,9 @@ class _QuickNoteLayerState extends State<QuickNoteLayer>
           builder: (context, _) {
             final t = _ctrl.value;
             // 前 60% 走位，后 40% 展开——两段都缓出，接缝处速度接近 0。
-            final moveT = Curves.easeOutCubic.transform((t / 0.6).clamp(0.0, 1.0));
+            final moveT = Motion.standard.transform((t / 0.6).clamp(0.0, 1.0));
             final growT =
-                Curves.easeOutCubic.transform(((t - 0.6) / 0.4).clamp(0.0, 1.0));
+                Motion.standard.transform(((t - 0.6) / 0.4).clamp(0.0, 1.0));
             final pos = Offset.lerp(widget.origin, center, moveT)!;
             final width = _box + (barWidth - _box) * growT;
             return Positioned(

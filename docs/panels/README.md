@@ -83,30 +83,30 @@
   那几页本来就看不清双钮。
 
 
-## 过渡时长一览
+## 过渡档位一览
 
-面板里的动画参数散在各处，这张表是唯一能一眼看全的地方——改了哪个数，
-回来改表中那一行。
+面板里的每处动画用哪个档位，这张表是唯一能一眼看全的地方。档位的毫秒与曲线
+定义在 [UI 文档](../ui-interaction.md) §8、落在 `lib/ui/motion.dart`——改时长不用
+回来改这里，换档位才要。
 
-| 过渡 | 时长 | 曲线 | 代码位置 |
-|---|---|---|---|
-| 面板滑入 / 滑出（悬浮面板，遮罩同步） | 240ms | easeOutCubic | `overlay_panel_shell.dart` |
-| 跟手松手后补满 / 滑回 | 60–220ms（`60 + 140 × 剩余行程`） | easeOutCubic | `overlay_panel_shell.dart` |
-| 跳页（点页序圆点 / 通知定位） | 260ms | easeOutCubic | `side_panel.dart` |
-| 页名切换 | 180ms | 线性淡入淡出 | `side_panel.dart` |
-| 页序圆点换色 | 220ms | easeOutCubic | `side_panel.dart` |
-| 主线与支线覆盖页进 / 退（『返回』与返回键） | 260 / 200ms | easeOutCubic / easeInCubic | `side_panel.dart` |
-| 覆盖页上滑退出（跟手段） | 1:1 跟手，不插值 | — | `side_panel.dart`、`mainline_panel.dart` |
-| 覆盖页上滑退出（松手后补满 / 弹回） | 200ms | easeOutCubic | `side_panel.dart` |
-| 编排与支线共用的覆盖页松手补满 / 弹回（进、出两向） | 200ms | easeOutCubic | `side_panel.dart` |
-| 速记覆盖页进 / 退（下拉与『返回』） | 260 / 200ms | easeOutCubic / easeInCubic | `side_panel.dart` |
-| 回收站覆盖页松手补满 / 弹回（进、出两向） | 200ms | easeOutCubic | `side_panel.dart` |
-| 速记标签切换（正文换一条） | 220ms | easeOutCubic | `speednote_panel.dart` |
-| 今日编排覆盖页"展开即落位" | 不播，当帧全开 | — | `side_panel.dart` |
-| 主线覆盖页内翻页（`1/2`、记录页下半区右滑） | 240ms | easeOutCubic | `mainline_panel.dart` |
-| 快记从方块展开成输入框 | 360ms（前 60% 走位、后 40% 展开） | 两段 easeOutCubic | `side_panel.dart` |
-| 右下角双钮 ↔ 批处理条（选择模式进出） | 160ms | 默认淡入淡出 | `panel_dock.dart` |
-| 右下角双钮上滑收起 / 回位 | 180ms | easeOutCubic | `panel_dock.dart` |
+| 过渡 | 档位 | 代码位置 |
+|---|---|---|
+| 面板滑入 / 滑出（悬浮面板，遮罩同步；松手后补满或滑回） | `settleSweep`（静止松手 120–220ms）或临界阻尼弹簧 | `overlay_panel_shell.dart` |
+| 跳页（点页序圆点 / 通知定位） | `enter` | `side_panel.dart` |
+| 页名切换 | `quick`（`fade` 曲线） | `side_panel.dart` |
+| 页序圆点换色 | `settle` | `side_panel.dart` |
+| 主线与支线覆盖页进 / 退（『返回』与返回键） | `enter` / `base` | `side_panel.dart` |
+| 覆盖页上滑退出（跟手段） | 1:1 跟手，不插值 | `side_panel.dart`、`mainline_panel.dart` |
+| 覆盖页上滑退出（松手后补满 / 弹回） | `base` | `side_panel.dart` |
+| 编排与支线共用的覆盖页松手补满 / 弹回（进、出两向） | `base` | `side_panel.dart` |
+| 速记覆盖页进 / 退（下拉与『返回』） | `enter` / `base` | `side_panel.dart` |
+| 回收站覆盖页松手补满 / 弹回（进、出两向） | `base` | `side_panel.dart` |
+| 速记标签切换（正文换一条） | `settle` | `speednote_panel.dart` |
+| 今日编排覆盖页"展开即落位" | `instant` | `side_panel.dart` |
+| 主线覆盖页内翻页（`1/2`、记录页下半区右滑） | `enter` | `mainline_panel.dart` |
+| 快记从方块展开成输入框 | `expand`（360ms 两段） | `side_panel.dart` |
+| 右下角双钮 ↔ 批处理条（选择模式进出） | `quick` | `panel_dock.dart` |
+| 右下角双钮上滑收起 / 回位 | `quick` | `panel_dock.dart` |
 
 表里只有主线覆盖页进出不对称：进比退慢，因为进场要看清东西从哪儿来，
 退场只是让位。

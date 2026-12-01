@@ -5,6 +5,7 @@ import 'package:flutter/physics.dart';
 
 import '../app_controller.dart';
 import '../dialogs/calendar_dialog.dart';
+import '../motion.dart';
 import '../panel_pages.dart';
 import '../panels/side_panel.dart';
 import 'overlay_bridge.dart';
@@ -90,7 +91,7 @@ class _OverlayPanelShellState extends State<OverlayPanelShell>
     _pageCtrl = PageController(initialPage: defaultPanelPageIndex(_c.settings));
     _c.addListener(_onChange);
     _settleCtrl = AnimationController(
-        vsync: this, duration: const Duration(milliseconds: 180))
+        vsync: this, duration: Motion.base)
       ..addListener(_onSettleTick)
       ..addStatusListener(_onSettleStatus);
     _stateSub = widget.bridge.states.listen((s) {
@@ -455,9 +456,8 @@ class _OverlayPanelShellState extends State<OverlayPanelShell>
     if ((start - target).abs() < 0.002 || grab.abs() < 0.05) {
       // 静止松手：没有可接的速度，走缓出。时长下限拉到 120ms——原来 60ms 起，
       // 快拖到头（start≈0.9）松手只剩二十来 dp，几乎是一帧跳过去的。
-      _settleCtrl.duration = Duration(
-          milliseconds: (120 + 100 * (1 - start).abs()).round().clamp(120, 220));
-      _settleCtrl.animateTo(target, curve: Curves.easeOutCubic);
+      _settleCtrl.duration = Motion.settleSweep(start);
+      _settleCtrl.animateTo(target, curve: Motion.standard);
       return;
     }
     _settleCtrl.animateWith(SpringSimulation(
@@ -558,7 +558,7 @@ class _OverlayPanelShellState extends State<OverlayPanelShell>
             opacity: _warm ? 0 : 1,
             child: AnimatedOpacity(
               opacity: _quickDrag ? 0 : 1,
-              duration: const Duration(milliseconds: 160),
+              duration: Motion.quick,
               child: FloatingPanel(
                 controller: _c,
                 pageCtrl: _pageCtrl,

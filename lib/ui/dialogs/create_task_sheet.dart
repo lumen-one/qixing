@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../domain/routine.dart' show weekdayLabels;
 import '../../domain/task.dart';
 import '../app_controller.dart';
+import '../motion.dart';
 import '../theme.dart';
 import '../widgets/month_calendar.dart';
 import 'date_pick.dart' show atDefaultHour;
@@ -185,11 +186,11 @@ class _CreateFlowSheetState extends State<_CreateFlowSheet> {
         18 + MediaQuery.of(context).viewInsets.bottom,
       ),
       child: AnimatedSize(
-        duration: const Duration(milliseconds: 220),
-        curve: Curves.easeOutCubic,
+        duration: Motion.settle,
+        curve: Motion.standard,
         alignment: Alignment.topCenter,
         child: AnimatedSwitcher(
-          duration: const Duration(milliseconds: 180),
+          duration: Motion.quick,
           child: _pickingWhen ? _buildWhenPage(theme) : _buildFormPage(theme),
         ),
       ),

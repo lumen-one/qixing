@@ -6,6 +6,7 @@ import '../../application/today_view.dart';
 import '../../domain/plan.dart';
 import '../app_controller.dart';
 import '../dialogs/time_pick.dart';
+import '../motion.dart';
 import '../theme.dart';
 import '../time_format.dart';
 import 'branch_panel.dart';
@@ -268,8 +269,8 @@ class _PlanOverlayState extends State<PlanOverlay> {
     if (i == _index) return;
     _pages.animateToPage(
       i,
-      duration: const Duration(milliseconds: 200),
-      curve: Curves.easeOutCubic,
+      duration: Motion.enter,
+      curve: Motion.standard,
     );
   }
 

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../domain/mainline.dart';
 import '../app_controller.dart';
+import '../motion.dart';
 import '../theme.dart';
 import '../time_format.dart';
 import 'record_panel.dart';
@@ -231,8 +232,8 @@ class _MainlineOverlayState extends State<MainlineOverlay> {
             controller: widget.controller,
             // 日历区域横滑归拖选日期，翻页落在下半区（记录列表 / 空提示）
             onSwipeBack: () => _pages.animateToPage(0,
-                duration: const Duration(milliseconds: 240),
-                curve: Curves.easeOutCubic),
+                duration: Motion.enter,
+                curve: Motion.standard),
           ),
         ],
       ),
@@ -264,7 +265,7 @@ class _MainlineOverlayState extends State<MainlineOverlay> {
       return;
     }
     _pages.animateToPage(next,
-        duration: const Duration(milliseconds: 240), curve: Curves.easeOutCubic);
+        duration: Motion.enter, curve: Motion.standard);
   }
 
   Widget _emptyState(ThemeData theme) {

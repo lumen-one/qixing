@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../motion.dart';
 import '../theme.dart';
 
 const List<String> _weekLabels = ['一', '二', '三', '四', '五', '六', '日'];
@@ -109,8 +110,8 @@ class _MonthCalendarState extends State<MonthCalendar> {
   void _goToMonth(int page) {
     if (!_pageCtrl.hasClients) return;
     _pageCtrl.animateToPage(page,
-        duration: const Duration(milliseconds: 240),
-        curve: Curves.easeOutCubic);
+        duration: Motion.enter,
+        curve: Motion.standard);
   }
 
   /// 一个月的网格：**固定六行**（4 行的月份底部留白）——高度跟着月份变

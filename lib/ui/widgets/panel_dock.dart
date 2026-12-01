@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../app_controller.dart';
 import '../dialogs/create_task_sheet.dart' show showCreateFlow;
+import '../motion.dart';
 import '../theme.dart';
 import 'task_selection.dart';
 
@@ -44,7 +45,7 @@ class PanelDock extends StatelessWidget {
           child: AnimatedBuilder(
             animation: selection,
             builder: (context, _) => AnimatedSwitcher(
-              duration: const Duration(milliseconds: 160),
+              duration: Motion.quick,
               child: selection.selecting
                   ? SelectionBar(
                       key: const ValueKey('panel-dock-selection'),
@@ -93,12 +94,12 @@ class _DockSlide extends StatelessWidget {
           ignoring: hide,
           child: AnimatedSlide(
             offset: hide ? const Offset(0, 1.2) : Offset.zero,
-            duration: const Duration(milliseconds: 180),
-            curve: Curves.easeOutCubic,
+            duration: Motion.quick,
+            curve: Motion.standard,
             child: AnimatedOpacity(
               opacity: hide ? 0 : 1,
-              duration: const Duration(milliseconds: 180),
-              curve: Curves.easeOutCubic,
+              duration: Motion.quick,
+              curve: Motion.standard,
               child: c,
             ),
           ),
