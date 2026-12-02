@@ -14,7 +14,13 @@
 
 ## 配置与重跑
 
-脚本优先从 PATH 找 Pi，也会尝试 Windows npm 的默认安装目录。GTD_PI_COMMAND 可指定其他安装路径，默认模型是 deepseek/deepseek-v4-flash，GTD_PI_MODEL 可覆盖。Pi 超过 60 秒时停止调用，输出无效时提示重跑。遇到 401 时，先恢复 Pi 所用模型的认证，再重跑：
+用 Git 本地配置切换本仓库的模型，例如：
+
+    git config --local gtd.piModel openai-codex/gpt-6-luna
+
+用 pi --list-models 查看模型标识。模型优先级从高到低为 -Model、GTD_PI_MODEL、gtd.piModel、默认的 deepseek/deepseek-v4-flash。
+
+脚本优先从 PATH 找 Pi，也会尝试 Windows npm 的默认安装目录。GTD_PI_COMMAND 可指定其他安装路径。Pi 超过 60 秒时停止调用，输出无效时提示重跑。遇到 401 时，先恢复 Pi 所用模型的认证，再重跑：
 
     pwsh -File tool/review_docs.ps1 -Commit HEAD
 
