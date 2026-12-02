@@ -89,6 +89,7 @@ class DocLint {
       problems.addAll(_checkStatusWords(rel, text));
       problems.addAll(_checkVersionTags(rel, text));
       problems.addAll(_checkLineEndings(rel, raw));
+      problems.addAll(_checkContractOwnership(rel, chapterText));
     }
 
     problems.addAll(_checkDirectoryIndexes());
@@ -98,6 +99,23 @@ class DocLint {
       return byFile != 0 ? byFile : a.line.compareTo(b.line);
     });
     return problems;
+  }
+
+  // 只检查已经出现过的几类契约重复。保留行内代码以识别字段、公式和文件名。
+  List<LintProblem> _checkContractOwnership(String rel, String text) {
+    final rules = _contractOwnershipRules[rel];
+    if (rules == null) return [];
+
+    return [
+      for (final (pattern, message) in rules)
+        for (final match in pattern.allMatches(text))
+          LintProblem(
+            rel,
+            '\n'.allMatches(text.substring(0, match.start)).length + 1,
+            LintSeverity.error,
+            message,
+          ),
+    ];
   }
 
   // -------------------------------------------------------------- 内容与章节
@@ -645,6 +663,33 @@ final _sectionRefRe =
 
 /// 版本号：`v` 前面不能贴着字母数字（`dev1.2` 是标识符不是版本号）。
 final _versionTagRe = RegExp(r'\bv\d+\.\d+');
+
+final _contractOwnershipRules = <String, List<(RegExp, String)>>{
+  'docs/ui-interaction.md': [
+    (
+      RegExp(r'^[ \t]*\|[ \t]*\*{0,2}(?:冲突时谁赢|字段归属)', multiLine: true),
+      '双文档的字段归属和合并规则见 formats/matching.md，请链接契约。',
+    ),
+    (
+      RegExp(r'位置配对[^。；\n]*(?:\n[^。；\n]*)?数量(?:恰好相等|不等)'),
+      '双文档的配对判据见 formats/matching.md，请链接契约。',
+    ),
+    (
+      RegExp(r'\brisk\b`?\s*[×*]\s*`?(?:importance\b|优先级)'
+          r'|\bexp\s*\(|τ\s*[=＝]\s*\d+|裕度差出一个\s*τ'),
+      '调度公式与常数见 architecture.md §3.1，请链接契约。',
+    ),
+  ],
+  'docs/architecture.md': [
+    (
+      RegExp(r'同步(?:文件)?(?:范围|清单)[^`。\n]*\s*'
+          r'`(?:tasks|routines|主线|记录|编排|速记)\.md`\s*[/、，]\s*'
+          r'`(?:tasks|routines|主线|记录|编排|速记)\.md`\s*[/、，]\s*'
+          r'`(?:tasks|routines|主线|记录|编排|速记)\.md`'),
+      '同步文件清单见 sockets/sync.md，请链接契约。',
+    ),
+  ],
+};
 
 /// 硬禁用：叙述"曾经是什么样"，正文只写现状。
 const _historyWords = [

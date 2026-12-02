@@ -23,6 +23,75 @@ void main() {
     }
   });
 
+  group('契约归属', () {
+    test('交互文档重复存储冲突表和位置配对判据时指向格式契约', () {
+      final issues = _lint({
+        'docs/ui-interaction.md': '''
+### 4.3 双文档
+| 冲突时谁赢 | 人类文档 | 属性文档 |
+## 10. 异常
+位置配对只在
+两边剩余数量恰好相等时启用。
+''',
+      }).run();
+      expect(issues.map((issue) => issue.line), [2, 4]);
+      expect(
+        issues.every((issue) =>
+            issue.severity == LintSeverity.error &&
+            issue.message.contains('formats/matching.md')),
+        isTrue,
+      );
+    });
+
+    test('交互文档重复调度公式或宣称 τ 是反超界线时指向架构', () {
+      final issues = _lint({
+        'docs/ui-interaction.md': '''
+调度分：`priority = risk × importance`。
+裕度差出一个 τ（480 分钟）以上它就盖不动了。
+''',
+      }).run();
+      expect(issues.map((issue) => issue.line), [1, 2]);
+      expect(
+        issues.every((issue) =>
+            issue.severity == LintSeverity.error &&
+            issue.message.contains('architecture.md')),
+        isTrue,
+      );
+    });
+
+    test('架构的同步文件清单即使跨行也应归同步契约', () {
+      final issues = _lint({
+        'docs/architecture.md': '''
+同步范围是 `tasks.md` / `routines.md` /
+`主线.md`。
+''',
+      }).run();
+      expect(issues.single.line, 1);
+      expect(issues.single.severity, LintSeverity.error);
+      expect(issues.single.message, contains('sockets/sync.md'));
+    });
+
+    test('契约原文、跨文档链接和用户可见行为可以保留', () {
+      final lint = _lint({
+        'docs/architecture.md': '''
+priority = risk × importance
+支线分组留在本机，文件范围见[同步契约](sockets/sync.md)。
+''',
+        'docs/ui-interaction.md': '''
+普通档按调度优先级排序。改名后收到的提示见[配对规则](formats/matching.md)。
+''',
+        'docs/formats/README.md': '[配对规则](matching.md)',
+        'docs/formats/matching.md': '''
+| 冲突时谁赢 | 人类文档 | 属性文档 |
+位置配对只在两边剩余数量恰好相等时启用。
+''',
+        'docs/sockets/README.md': '[同步契约](sync.md)',
+        'docs/sockets/sync.md': '同步范围是 `tasks.md` / `routines.md` / `主线.md`。',
+      });
+      expect(lint.run(), isEmpty);
+    });
+  });
+
   // ------------------------------------------------------------------ 死链
 
   group('死链', () {
