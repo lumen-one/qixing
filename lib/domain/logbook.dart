@@ -50,7 +50,12 @@ class LogSegment {
       !end.isBefore(other.start) && !other.end.isBefore(start);
 
   /// 覆盖的天数（至少 1）。
-  int get dayCount => end.difference(start).inDays + 1;
+  int get dayCount {
+    // 用 UTC 日期计算日历跨度，避免夏令时缩短或拉长当地的一天。
+    final firstDay = DateTime.utc(start.year, start.month, start.day);
+    final lastDay = DateTime.utc(end.year, end.month, end.day);
+    return lastDay.difference(firstDay).inDays + 1;
+  }
 
   LogSegment copyWith({DateTime? start, DateTime? end, String? text}) =>
       LogSegment.range(

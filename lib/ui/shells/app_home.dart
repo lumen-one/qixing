@@ -13,7 +13,7 @@ import '../app_format.dart';
 /// App 首页（`docs/panels/app-home.md`『首页』）：顶栏 + 本月卡 + 一条时间轴。
 ///
 /// 平的条目表由 [buildTimeline] 算好，这里只渲染与三件交互：
-/// - 点本月目标卡 / 往月分隔卡 → 那个月的月度回顾；
+/// - 点本月月记卡 / 往月分隔卡 → 那个月的月度回顾；
 /// - 点今天卡那一行 / 日行 / 段内日签行 → 当天详情；段卡只展开与收起；
 /// - 点齿轮 → 设置。
 ///
@@ -411,7 +411,7 @@ class _AppHomeState extends State<AppHome> with TickerProviderStateMixin {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '${item.month.month} 月目标',
+                  '${item.month.month} 月月记',
                   style: theme.textTheme.bodySmall
                       ?.copyWith(fontSize: 12, color: muted),
                 ),
@@ -446,7 +446,7 @@ class _AppHomeState extends State<AppHome> with TickerProviderStateMixin {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  written ? item.goal : '写一句这个月要做成的事',
+                  written ? item.goal : '写一句月记',
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.bodyLarge?.copyWith(
@@ -538,6 +538,10 @@ class _AppHomeState extends State<AppHome> with TickerProviderStateMixin {
           InlineNote(
             initial: today.note,
             placeholder: '今天一句话…',
+            placeholderStyle: TextStyle(
+              color: muted.withValues(alpha: 0.72),
+              fontWeight: FontWeight.w400,
+            ),
             maxLines: 3,
             style: TextStyle(
               fontSize: 17,
@@ -779,28 +783,23 @@ class _AppHomeState extends State<AppHome> with TickerProviderStateMixin {
           const SizedBox(width: 8),
           Padding(
             padding: const EdgeInsets.only(top: 2),
-            child: hasRows
-                ? Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        '共 ${item.count} 天',
-                        style: theme.textTheme.bodySmall
-                            ?.copyWith(fontSize: 12, color: muted),
-                      ),
-                      AnimatedRotation(
-                        turns: expanded ? 0.5 : 0,
-                        duration: Motion.quick,
-                        curve: Motion.standard,
-                        child: Icon(Icons.expand_more, size: 18, color: muted),
-                      ),
-                    ],
-                  )
-                : Text(
-                    '暂无记录',
-                    style: theme.textTheme.bodySmall
-                        ?.copyWith(fontSize: 12, color: muted),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  '共 ${item.segment.dayCount} 天',
+                  style: theme.textTheme.bodySmall
+                      ?.copyWith(fontSize: 12, color: muted),
+                ),
+                if (hasRows)
+                  AnimatedRotation(
+                    turns: expanded ? 0.5 : 0,
+                    duration: Motion.quick,
+                    curve: Motion.standard,
+                    child: Icon(Icons.expand_more, size: 18, color: muted),
                   ),
+              ],
+            ),
           ),
         ],
       ),
@@ -1058,7 +1057,7 @@ class _AppHomeState extends State<AppHome> with TickerProviderStateMixin {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  '${item.month.month} 月目标',
+                                  '${item.month.month} 月月记',
                                   style: theme.textTheme.bodySmall?.copyWith(
                                       fontSize: 12, color: muted),
                                 ),

@@ -90,13 +90,13 @@ void main() {
     expect(below, findsOneWidget);
     final before = tester.getTopLeft(below).dy;
 
-    await tester.tap(find.text('共 1 天'));
+    await tester.tap(find.text('共 3 天'));
     await tester.pumpAndSettle();
     expect(find.text('路上这句'), findsOneWidget);
     expect(tester.getTopLeft(below).dy, greaterThan(before),
         reason: '展开的行把下面的条目顶下去');
 
-    await tester.tap(find.text('共 1 天'));
+    await tester.tap(find.text('共 3 天'));
     await tester.pumpAndSettle();
     expect(find.text('路上这句'), findsNothing);
     expect(tester.getTopLeft(below).dy, before, reason: '收起后几何回到原样');

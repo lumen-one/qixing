@@ -76,7 +76,7 @@ void main() {
 
     expect(find.text('启行'), findsOneWidget);
     expect(find.textContaining('今天 · '), findsOneWidget);
-    expect(find.text('写一句这个月要做成的事'), findsOneWidget);
+    expect(find.text('写一句月记'), findsOneWidget);
     expect(find.text('完成 0 件 · 还剩 0 件'), findsOneWidget);
     expect(find.text('近期活动'), findsNothing,
         reason: '一条记录都没有时不摆空的时间轴');
@@ -86,8 +86,16 @@ void main() {
     final controller = await make();
     await pumpHome(tester, controller);
 
-    await tester.tap(find.text('今天一句话…'));
+    final placeholder = find.text('今天一句话…');
+    final placeholderStyle = tester.widget<Text>(placeholder).style!;
+    expect(placeholderStyle.fontWeight, FontWeight.w400);
+    expect(placeholderStyle.color!.a, lessThan(1));
+
+    await tester.tap(placeholder);
     await tester.pumpAndSettle();
+    final field = tester.widget<TextField>(find.byType(TextField));
+    expect(field.decoration!.hintStyle, placeholderStyle);
+    expect(field.style!.fontWeight, FontWeight.w700);
     await tester.enterText(find.byType(TextField), ' 今天这一句 ');
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
@@ -97,14 +105,14 @@ void main() {
     expect(find.text('今天一句话…'), findsNothing);
   });
 
-  testWidgets('本月目标：显示月记那句；整张卡点进月度回顾', (tester) async {
+  testWidgets('本月月记：显示月记那句；整张卡点进月度回顾', (tester) async {
     final controller = await make();
     final now = DateTime.now();
     await controller.setMonthNote(now.year, now.month, '软硬一体项目结合');
     DateTime? month;
     await pumpHome(tester, controller, onOpenIndex: (m) => month = m);
 
-    expect(find.text('${now.month} 月目标'), findsOneWidget);
+    expect(find.text('${now.month} 月月记'), findsOneWidget);
     expect(find.text('软硬一体项目结合'), findsOneWidget);
     await tester.tap(find.text('软硬一体项目结合'));
     await tester.pumpAndSettle();
@@ -137,10 +145,10 @@ void main() {
     await pumpHome(tester, controller, onOpenDetail: (d) => opened = d);
 
     expect(find.text('三天在外面'), findsOneWidget);
-    expect(find.text('共 1 天'), findsOneWidget);
+    expect(find.text('共 3 天'), findsOneWidget);
     expect(find.text('路上这句'), findsNothing, reason: '默认收起');
 
-    await tester.tap(find.text('共 1 天'));
+    await tester.tap(find.text('共 3 天'));
     await tester.pumpAndSettle();
     expect(find.text('路上这句'), findsOneWidget);
 
@@ -151,7 +159,7 @@ void main() {
     expect(opened, end);
   });
 
-  testWidgets('段内一天内容都没有：虚线卡 + 暂无记录，不给折叠箭头', (tester) async {
+  testWidgets('段内没有可展开的行：显示跨度，不给折叠箭头', (tester) async {
     final controller = await make();
     await controller.addLog(
       start: dayBefore(3),
@@ -161,8 +169,7 @@ void main() {
     await pumpHome(tester, controller);
 
     expect(find.text('只圈了日期'), findsOneWidget);
-    expect(find.text('暂无记录'), findsOneWidget);
-    expect(find.textContaining('共 '), findsNothing);
+    expect(find.text('共 2 天'), findsOneWidget);
     expect(find.byIcon(Icons.expand_more), findsNothing);
   });
 
@@ -188,9 +195,9 @@ void main() {
     expect(find.text('路上这句'), findsNothing, reason: '段卡默认收起');
     expect(find.textContaining('完成 1 件'), findsNothing,
         reason: '段内的完成件不再单独出行');
-    expect(find.text('共 1 天'), findsOneWidget);
+    expect(find.text('共 3 天'), findsOneWidget);
 
-    await tester.tap(find.text('共 1 天'));
+    await tester.tap(find.text('共 3 天'));
     await tester.pumpAndSettle();
     final row = find.textContaining('完成 1 件');
     expect(row, findsOneWidget);
@@ -248,7 +255,7 @@ void main() {
     DateTime? opened;
     await pumpHome(tester, controller, onOpenIndex: (m) => opened = m);
 
-    expect(find.text('${month.month} 月目标'), findsOneWidget);
+    expect(find.text('${month.month} 月月记'), findsOneWidget);
     expect(find.text('上个月的目标'), findsOneWidget);
     expect(find.text('0 段 · 1 件'), findsOneWidget);
 
@@ -278,7 +285,7 @@ void main() {
 
     expect(find.text('完成 0 件 · 记录 0 段 · 日签 1 天'), findsOneWidget);
 
-    await tester.tap(find.text('写一句这个月要做成的事'));
+    await tester.tap(find.text('写一句月记'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), '这个月要做的事');
     await tester.tap(find.text('保存'));

@@ -7,14 +7,14 @@ import '../app_format.dart';
 
 /// 月度回顾（`docs/panels/app-home.md`『月度回顾』）。
 ///
-/// 从首页的本月目标卡 / 往月分隔卡进来，只有这一个入口。上半区是这个月的目标
+/// 从首页的本月月记卡 / 往月分隔卡进来，只有这一个入口。上半区是这个月的月记
 /// （= `记录.md` 的月记，可写）与三个数字，下半区是全宽月历：段外日签一颗小实心点，
 /// 记录段在格子下缘画一条细色带（与记录页同一套四色、按全册段序），今天淡圈。
 /// 点某天 → 回首页滚到那天；空月整月灰着、点不动。
 class AppMonthReview extends StatefulWidget {
   final AppController controller;
 
-  /// 从哪个月的卡进来就落哪个月（唯一入口是首页的目标卡）。
+  /// 从哪个月的卡进来就落哪个月（唯一入口是首页的月记卡）。
   final DateTime initialMonth;
   final ValueChanged<DateTime> onPickDay;
 
@@ -47,7 +47,7 @@ class _AppMonthReviewState extends State<AppMonthReview> {
     });
   }
 
-  /// 写 / 改这个月的目标。空 = 删掉那个月那条（`setMonthNote` 自己吞掉空串）。
+  /// 写 / 改这个月的月记。空 = 删掉那个月那条（`setMonthNote` 自己吞掉空串）。
   Future<void> _editGoal() async {
     final current =
         widget.controller.logBook.monthNoteOf(_month.year, _month.month)?.text ??
@@ -55,7 +55,7 @@ class _AppMonthReviewState extends State<AppMonthReview> {
     final text = await showDialog<String>(
       context: context,
       builder: (_) => _GoalDialog(
-        title: '${monthLabel(_month)}目标',
+        title: '${monthLabel(_month)}月记',
         initial: current,
       ),
     );
@@ -169,13 +169,13 @@ class _AppMonthReviewState extends State<AppMonthReview> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        '${_month.month} 月目标',
+                        '${_month.month} 月月记',
                         style: theme.textTheme.bodySmall
                             ?.copyWith(fontSize: 12, color: muted),
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        written ? goal : '写一句这个月要做成的事',
+                        written ? goal : '写一句月记',
                         maxLines: 3,
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.bodyMedium?.copyWith(
@@ -345,7 +345,7 @@ class _AppMonthReviewState extends State<AppMonthReview> {
   }
 }
 
-/// 写目标的框：一句话，空着保存等于删掉这个月那条。
+/// 写月记的框：一句话，空着保存等于删掉这个月那条。
 class _GoalDialog extends StatefulWidget {
   final String title;
   final String initial;
@@ -376,7 +376,7 @@ class _GoalDialogState extends State<_GoalDialog> {
         minLines: 1,
         maxLines: 3,
         decoration: const InputDecoration(
-          hintText: '这个月要做成的那一件事',
+          hintText: '写一句月记',
           border: OutlineInputBorder(),
         ),
       ),

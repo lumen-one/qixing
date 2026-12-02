@@ -14,8 +14,11 @@ class InlineNote extends StatefulWidget {
   final String placeholder;
   final Future<void> Function(String text) onSave;
 
-  /// 展示态的正文样式；空值时自动降到 `onSurfaceVariant`。
+  /// 展示与编辑时的正文样式。
   final TextStyle? style;
+
+  /// 空白时叠加到正文样式上的提示样式，用于展示与编辑。
+  final TextStyle? placeholderStyle;
 
   /// 最多几行。首页今天卡那句话给 3 行（它是这一屏的主语），其余地方单行。
   final int maxLines;
@@ -26,6 +29,7 @@ class InlineNote extends StatefulWidget {
     required this.placeholder,
     required this.onSave,
     this.style,
+    this.placeholderStyle,
     this.maxLines = 1,
   });
 
@@ -100,6 +104,10 @@ class _InlineNoteState extends State<InlineNote> {
     final theme = Theme.of(context);
     final base = widget.style ??
         theme.textTheme.bodyMedium?.copyWith(fontSize: 13);
+    final placeholderStyle = widget.placeholderStyle;
+    final hintStyle = placeholderStyle == null
+        ? null
+        : (base ?? const TextStyle()).merge(placeholderStyle);
     if (_editing) {
       return TextField(
         controller: _text,
@@ -114,6 +122,7 @@ class _InlineNoteState extends State<InlineNote> {
           border: InputBorder.none,
           contentPadding: EdgeInsets.zero,
           hintText: widget.placeholder,
+          hintStyle: hintStyle,
         ),
         onSubmitted: (_) => unawaited(_commit()),
         onTapOutside: (_) => unawaited(_commit()),
@@ -130,7 +139,7 @@ class _InlineNoteState extends State<InlineNote> {
           maxLines: widget.maxLines,
           overflow: TextOverflow.ellipsis,
           style: empty
-              ? base?.copyWith(color: theme.colorScheme.onSurfaceVariant)
+              ? hintStyle ?? base?.copyWith(color: theme.colorScheme.onSurfaceVariant)
               : base,
         ),
       ),
