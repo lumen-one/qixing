@@ -240,6 +240,12 @@ $($diff -join [char]10)
         '--no-prompt-templates', '--no-context-files', '--no-themes', '--no-approve',
         '--offline', '--thinking', 'off'
     )
+    if (-not $Model) {
+        $Model = & git config --local --get gtd.piModel
+        if ($LASTEXITCODE -gt 1) {
+            throw "Git 无法读取 gtd.piModel，退出码 $LASTEXITCODE。"
+        }
+    }
     if (-not $Model) { $Model = 'deepseek/deepseek-v4-flash' }
     $report = Invoke-Pi (@($pi) + $piArgs + @('--model', $Model, "@$inputFile"))
     if ([string]::IsNullOrWhiteSpace($report)) {
