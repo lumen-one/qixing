@@ -1763,18 +1763,18 @@ class AppController extends ChangeNotifier {
   Future<void> setManualOrder(List<String> orderedIds) =>
       service.setManualOrder(orderedIds);
 
+  List<Task> get abandonedTasks => service.abandonedTasks;
+
+  Future<void> abandonTasks(List<String> ids) => service.abandonTasks(ids);
+
+  Future<void> restoreAbandonedTasks(List<String> ids, {bool undo = false}) =>
+      service.restoreAbandonedTasks(ids, undo: undo);
+
   Future<void> deleteTask(String id) => service.deleteTask(id);
 
   /// 批量命令（多选，ui 文档 §10#23）：一次落盘一个事件一次重算，
   /// 不逐条转发单条命令（那会让清单一条条闪）。
   Future<void> completeTasks(List<String> ids) => service.completeTasks(ids);
-
-  Future<void> deleteTasks(List<String> ids) => service.deleteTasks(ids);
-
-  Future<void> restoreTasks(List<String> ids) async {
-    await service.restoreTasks(ids);
-    await refreshTrash();
-  }
 
   Future<void> restoreTask(String id) async {
     await service.restoreTask(id);
@@ -1844,9 +1844,9 @@ class AppController extends ChangeNotifier {
 
   /// 通知上的"完成"等快捷动作（§7.2；安卓按钮/被杀后补做都走这里）。
   Future<void> handleReminderAction(String actionId, String taskId) async {
-    final task = taskById(taskId);
-    if (task == null) {
-      _pendingNotice = '已删除，可在回收找回';
+    final task = service.byId(taskId, includeAbandoned: true);
+    if (task == null || task.isAbandoned) {
+      _pendingNotice = task == null ? '已删除，可在回收找回' : '任务已废弃，可在已完成页恢复';
       notifyListeners();
       return;
     }
@@ -1868,14 +1868,14 @@ class AppController extends ChangeNotifier {
   /// 返回 false = 这一件已经不在了（只发提示，没有可翻的页）；调用方别拿
   /// [focusPage] 当目标——那是上一次定位留下的值。
   bool locateTask(String taskId) {
-    final task = taskById(taskId);
+    final task = service.byId(taskId, includeAbandoned: true);
     if (task == null) {
       _pendingNotice = '已删除，可在回收找回';
-    } else if (task.isCompleted) {
-      // 已完成 → 跳已完成页定位高亮（§6.7）：不再是一句"该任务已完成"的死路 toast。
+    } else if (task.isCompleted || task.isAbandoned) {
       _focusedTaskId = taskId;
       _focusPage = PanelPage.completed.index;
-      _pendingNotice = '已定位到「${task.title}」（已完成）';
+      final status = task.isAbandoned ? '已废弃' : '已完成';
+      _pendingNotice = '已定位到「${task.title}」（$status）';
     } else {
       final inToday = todayView;
       final inTodayList = [

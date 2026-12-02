@@ -53,7 +53,7 @@ List<Task> _tasksOn(
 ///   （§8 的日历点色板），一天最多三点；
 /// - 点某天 → 当天列表从弹窗底部下滑展开（同一弹窗内联动，不叠层）；
 /// - **长按某天** → 顶部升起一行输入，回车即在那天落一件（截止型 + 有截止）；
-/// - 当天列表里**点条目改期**、**长按条目开菜单**（完成 / 推迟 / 编辑 / 删除，
+/// - 当天列表里**点条目改期**、**长按条目开菜单**（完成 / 推迟 / 编辑 / 废弃，
 ///   编辑走与别处同一张表单），改完调度自动重锚（决议 24：例行实例只读、
 ///   散件无日期不进日历——例行未落地前无需处理）。
 Future<void> showCalendarDialog(
@@ -92,7 +92,7 @@ class _CalendarDialogState extends State<_CalendarDialog> {
   }
 
   /// 弹窗是独立路由，不随侧边栏重建：任务在里面被改（改期、菜单里的完成 / 编辑 /
-  /// 删除）之后，当天列表与月历上的点都得自己跟一次。
+  /// 废弃）之后，当天列表与月历上的点都得自己跟一次。
   void _onChanged() {
     if (mounted) setState(() {});
   }
@@ -291,7 +291,7 @@ class _DayList extends StatelessWidget {
                     await controller.updateTask(t.id, deadline: dt);
                   },
                   // 点按是改期（这一页的主动作），长按才给其余动作：完成 / 推迟 /
-                  // 编辑 / 删除。日历里没有"最前"这个序，所以菜单里也不给插队。
+                  // 编辑 / 废弃。日历里没有"最前"这个序，所以菜单里也不给插队。
                   onLongPress: () =>
                       showTaskMenu(context, controller, t,
                           kind: TaskMenuKind.calendar),

@@ -11,7 +11,7 @@ class TaskSelection extends ChangeNotifier {
 
   bool get selecting => _selecting;
 
-  /// 已选件数（含已完成的，用于"删除"那颗）。
+  /// 已选件数（含已完成的，用于"废弃"那颗）。
   int get count => _ids.length;
 
   bool contains(String id) => _ids.contains(id);

@@ -19,20 +19,24 @@ abstract class TaskRepository {
 
   Future<Task?> getTask(String id);
 
-  Future<void> save(Task task);
+  /// 仅更新属性时，可保留已有的人类文档原行。
+  Future<void> save(Task task, {bool preserveHumanLine = false});
 
   Future<void> delete(String id);
 
   // ---- 软删除三件套（D11：删除 = 移入内核属性目录的 .trash/，可捞回）----
 
   /// 移入回收站。双文档形态下 = 内核属性文件移入 `.gtd/.trash/` +
-  /// 人类文档里那一行用 `%%…%%` 注释掉（内容原样保留，Obsidian 可见可捞）。
+  /// 移除人类文档原行（内容保存在回收站文件）。
   Future<void> moveToTrash(String id);
 
   /// 回收站里的任务，**按删除时刻倒序**（最近删的在最前）。
   Future<List<TrashEntry>> loadTrash();
 
-  /// 从回收站恢复。
+  /// 周期规则用此查询避免重新生成用户主动废弃后删除的实例。
+  Future<bool> isAbandonedInTrash(String id);
+
+  /// 从回收站恢复到废弃分类。
   Future<void> restore(String id);
 
   /// 彻底删除回收站里的某一条（单条真删，回收站页显式触发）。

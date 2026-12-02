@@ -245,7 +245,7 @@ class _BranchBoardState extends State<BranchBoard> {
         !task.isCompleted;
     final due = branchDueLabel(context, task, DateTime.now());
     final rowWidget = InkWell(
-      // 点行 = 只读详情卡；改期、推迟、删除在长按菜单里（详情卡已不带动作）。
+      // 点行 = 只读详情卡；改期、推迟、废弃在长按菜单里（详情卡已不带动作）。
       onTap: () => showTaskDetailSheet(context, task),
       onLongPress: () => showTaskMenu(
         context,

@@ -18,7 +18,8 @@ class MemoryTaskRepository implements TaskRepository {
   Future<Task?> getTask(String id) async => _store[id];
 
   @override
-  Future<void> save(Task task) async => _store[task.id] = task;
+  Future<void> save(Task task, {bool preserveHumanLine = false}) async =>
+      _store[task.id] = task;
 
   @override
   Future<void> delete(String id) async => _store.remove(id);
@@ -34,9 +35,22 @@ class MemoryTaskRepository implements TaskRepository {
     ..sort((a, b) => b.deletedAt.compareTo(a.deletedAt));
 
   @override
+  Future<bool> isAbandonedInTrash(String id) async =>
+      _trash[id]?.task.isAbandoned ?? false;
+
+  @override
   Future<void> restore(String id) async {
     final entry = _trash.remove(id);
-    if (entry != null) _store[id] = entry.task;
+    if (entry == null) return;
+    final task = entry.task;
+    _store[id] = task.isAbandoned
+        ? task
+        : task.copyWith(
+            metadata: Map.unmodifiable({
+              ...task.metadata,
+              Task.abandonedAtKey: entry.deletedAt.toIso8601String(),
+            }),
+          );
   }
 
   @override

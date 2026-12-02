@@ -240,7 +240,7 @@ void main() {
     await tester.longPress(find.text('今天的事'));
     await tester.pumpAndSettle();
     expect(find.text('编辑'), findsOneWidget, reason: '长按弹菜单');
-    expect(find.text('删除'), findsOneWidget);
+    expect(find.text('废弃'), findsOneWidget);
     expect(find.text('插队到最前'), findsNothing,
         reason: '日历里没有"最前"这个序');
 

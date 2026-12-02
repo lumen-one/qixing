@@ -16,7 +16,7 @@ extension TaskServiceRoutine on TaskService {
   }) async {
     final mark = TaskService._dayMark(day);
     final id = TaskService.routineInstanceId(routine.id, mark);
-    final existing = byId(id);
+    final existing = byId(id, includeAbandoned: true);
     if (existing != null) return existing;
 
     final task = Task(
@@ -43,26 +43,31 @@ extension TaskServiceRoutine on TaskService {
 
   /// 规则改动后同步今日实例（决议 23：改规则即改实例；不提供"编辑实例"）。
   /// - 规则停用 / 今天不发生 → 未完成的今日实例移入回收站；
-  /// - 今天发生 → 有则刷新标题/备注/时刻，无则生成。
-  Future<void> syncRoutineForDay(
+  /// - 今天发生 → 有则刷新标题/备注/时刻，无则生成，实际生成时返回 true。
+  Future<bool> syncRoutineForDay(
     Routine routine,
     DateTime day, {
     EventOrigin origin = EventOrigin.system,
   }) async {
     final mark = TaskService._dayMark(day);
     final id = TaskService.routineInstanceId(routine.id, mark);
-    final existing = byId(id);
+    final existing = byId(id, includeAbandoned: true);
+    if (existing != null &&
+        (existing.isAbandoned || existing.type != TaskType.routine)) {
+      return false;
+    }
     if (!routine.enabled || !routine.occursOn(day)) {
       if (existing != null && !existing.isCompleted) {
         await deleteTask(id, origin: origin);
       }
-      return;
+      return false;
     }
     if (existing == null) {
+      if (await repo.isAbandonedInTrash(id)) return false;
       await createRoutineInstance(routine, day, origin: origin);
-      return;
+      return true;
     }
-    if (existing.isCompleted) return; // 完成即消，次日再生（决议 5）
+    if (existing.isCompleted) return false; // 完成即消，次日再生（决议 5）
     final deadline = routine.occurrenceAt(day);
     final meta = Map<String, String>.from(existing.metadata);
     if (routine.remind) {
@@ -76,7 +81,7 @@ extension TaskServiceRoutine on TaskService {
         existing.description == routine.description &&
         existing.deadline == deadline &&
         existing.routineRemind == routine.remind;
-    if (unchanged) return;
+    if (unchanged) return false;
     final updated = existing.copyWith(
       title: routine.title,
       description: routine.description,
@@ -85,16 +90,20 @@ extension TaskServiceRoutine on TaskService {
       metadata: Map.unmodifiable(meta),
     );
     await _persist(updated, origin, DomainEventType.routineUpdated);
+    return false;
   }
 
   /// 规则删除：连带清掉它未完成的今日实例（已完成的历史保留）。
   Future<void> removeRoutineInstances(String routineId,
       {EventOrigin origin = EventOrigin.system}) async {
     final mine = _tasks
-        .where((t) =>
-            t.type == TaskType.routine &&
-            t.routineId == routineId &&
-            !t.isCompleted)
+        .where(
+          (t) =>
+              t.type == TaskType.routine &&
+              t.routineId == routineId &&
+              !t.isCompleted &&
+              !t.isAbandoned,
+        )
         .map((t) => t.id)
         .toList();
     for (final id in mine) {

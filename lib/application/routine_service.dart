@@ -144,9 +144,7 @@ class RoutineService {
     var created = 0;
     for (final r in _routines) {
       if (!r.enabled || !r.occursOn(day)) continue;
-      final existed = tasks.byId(TaskService.routineInstanceId(r.id, _mark(day)));
-      await tasks.syncRoutineForDay(r, day, origin: origin);
-      if (existed == null) created++;
+      if (await tasks.syncRoutineForDay(r, day, origin: origin)) created++;
     }
     return created;
   }
@@ -199,7 +197,4 @@ class RoutineService {
     return List.unmodifiable(set);
   }
 
-  static String _mark(DateTime d) =>
-      '${d.year}-${d.month.toString().padLeft(2, '0')}'
-      '-${d.day.toString().padLeft(2, '0')}';
 }

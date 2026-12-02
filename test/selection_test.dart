@@ -16,7 +16,7 @@ import 'package:qixing/ui/widgets/task_selection.dart';
 /// 多选（ui-interaction.md §10#23）的验收测试：
 ///
 /// - 批量命令：一次手势**一个事件 + 一次重算**，同一批共用一个完成时刻，
-///   已完成件跳过（不改写人写的完成时刻）；批量删除与撤销走回收站；
+///   已完成件跳过（不改写人写的完成时刻）；批量废弃与撤销；
 /// - 选择模式是 UI 临时态：长按菜单最后一行『多选』进模式，点条目 = 勾选，
 ///   拖把手消失；『取消』退出。
 void main() {
@@ -92,8 +92,11 @@ void main() {
 
       await svc.restoreTasks([a.id, b.id]);
       await Future<void>.delayed(Duration.zero);
-      expect(svc.byId(a.id), isNotNull, reason: '撤销恢复整批');
-      expect(svc.byId(b.id), isNotNull);
+      expect(svc.byId(a.id), isNull);
+      expect(
+        svc.abandonedTasks.map((task) => task.id),
+        unorderedEquals([a.id, b.id]),
+      );
       expect((await repo.loadTrash()), isEmpty);
       expect(
         events.where((e) => e.type == DomainEventType.taskRestored).length,
@@ -212,7 +215,7 @@ void main() {
       expect(controller.tasks.where((t) => t.isCompleted).length, 2);
     });
 
-    testWidgets('SelectionBar 的删除：一批进回收站，撤销恢复整批', (tester) async {
+    testWidgets('SelectionBar 的废弃：一批进废弃分类，撤销恢复整批', (tester) async {
       tallScreen(tester);
       final controller = await build(tester);
       final selection = TaskSelection();
@@ -231,13 +234,14 @@ void main() {
       ));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byIcon(Icons.delete_outline));
+      await tester.tap(find.byIcon(Icons.archive_outlined));
       await tester.pumpAndSettle();
       expect(controller.tasks.length, 0);
       await controller.refreshTrash();
-      expect(controller.trashEntries.length, 2);
+      expect(controller.trashEntries, isEmpty);
+      expect(controller.abandonedTasks.length, 2);
 
-      expect(find.text('已删除 2 件'), findsOneWidget);
+      expect(find.text('已废弃 2 件'), findsOneWidget);
       await tester.tap(find.text('撤销'));
       await tester.pumpAndSettle();
       expect(controller.tasks.length, 2, reason: '撤销恢复整批');

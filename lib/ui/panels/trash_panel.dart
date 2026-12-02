@@ -12,7 +12,7 @@ import '../widgets/task_tile.dart';
 /// 滚到顶再往下拉翻出来，与编排 / 速记同一套进出（整块盖住面板，不占页序）。
 ///
 /// **只做两件事**：捞回与清理。清单按删除时刻倒序（最近删的在最上面），行尾一颗
-/// 『恢复』，长按菜单给『恢复』与『彻底删除』，页头一颗『清空回收站』。
+/// 『恢复废弃』，长按菜单给『恢复废弃』与『彻底删除』，页头一颗『清空回收站』。
 /// 这一页没有自己的数据——改动全落在任务目录的 `.gtd/.trash/` 里。
 class TrashOverlay extends StatelessWidget {
   final AppController controller;
@@ -104,7 +104,7 @@ class TrashOverlay extends StatelessWidget {
               const SizedBox(height: 8),
               const Text('回收站是空的'),
               const SizedBox(height: 4),
-              Text('删掉的任务会先落到这里',
+              Text('废弃任务删除后会来到这里',
                   style: theme.textTheme.bodySmall
                       ?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
             ],
@@ -141,11 +141,11 @@ class TrashOverlay extends StatelessWidget {
             width: 32,
             height: 32,
             child: IconButton(
-              tooltip: '恢复',
+              tooltip: '恢复废弃',
               padding: EdgeInsets.zero,
               iconSize: 18,
               icon: Icon(Icons.restore, color: AppColors.accent),
-              onPressed: () => _restore(context, task.title, task.id),
+              onPressed: () => restoreTrashTask(context, controller, task),
             ),
           ),
         ],
@@ -171,15 +171,6 @@ class TrashOverlay extends StatelessWidget {
   }
 
   // ---- 动作 ----
-
-  Future<void> _restore(BuildContext context, String title, String id) async {
-    await controller.restoreTask(id);
-    if (!context.mounted) return;
-    ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
-      content: Text('已恢复「$title」'),
-      duration: const Duration(seconds: 2),
-    ));
-  }
 
   Future<void> _purgeAll(BuildContext context, int count) async {
     final ok = await showDialog<bool>(

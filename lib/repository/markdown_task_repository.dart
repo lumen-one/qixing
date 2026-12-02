@@ -317,26 +317,29 @@ class MarkdownTaskRepository implements TaskRepository {
   // ------------------------------------------------------------------
 
   @override
-  Future<void> save(Task task) async {
+  Future<void> save(Task task, {bool preserveHumanLine = false}) async {
     final document = await _readDocument(documentCodec);
-    final digest = TaskDocumentCodec.digestFor(task);
     final index = _findLine(document, task.id);
+    final existing = index == null
+        ? null
+        : document.tasks.firstWhere((line) => line.index == index);
+    final digest = preserveHumanLine && existing != null
+        ? existing.digest
+        : TaskDocumentCodec.digestFor(task);
 
     // 内核属性（自己的文档）先写：它才是权威副本
     await _writeSidecar(task, digest: digest);
 
     // 人类文档：只动自己那一行；没有就按标签追加
-    if (index != null) {
+    if (index != null && !preserveHumanLine) {
       final replacement = TaskDocumentCodec.encodeLine(task);
       final old = document.lines[index];
       final cr = old.endsWith('\r') ? '\r' : '';
       if (old != '$replacement$cr') {
         await _writeDocument(document, index, '$replacement$cr');
       }
-      _digestToId.remove(
-        document.tasks.firstWhere((l) => l.index == index).digest,
-      );
-    } else {
+      _digestToId.remove(existing!.digest);
+    } else if (index == null) {
       await _appendLine(task);
     }
 
@@ -402,7 +405,7 @@ class MarkdownTaskRepository implements TaskRepository {
     final legacy = <Task>[];
     for (final entity in _trashDir.listSync()) {
       if (entity is! File || !entity.path.endsWith('.md')) continue;
-      final sidecar = await _readSidecarFrom(entity.path);
+      final sidecar = await _readSidecarFrom(entity.path, cache: false);
       if (sidecar == null) continue;
       final raw = await entity.readAsString();
       final deletedAt =
@@ -450,6 +453,11 @@ class MarkdownTaskRepository implements TaskRepository {
   }
 
   @override
+  Future<bool> isAbandonedInTrash(String id) async =>
+      (await _readSidecarFrom(_trashPathOf(id), cache: false))?.isAbandoned ??
+      false;
+
+  @override
   Future<void> restore(String id) async {
     final trashFile = File(_trashPathOf(id));
     if (!trashFile.existsSync()) return;
@@ -457,9 +465,18 @@ class MarkdownTaskRepository implements TaskRepository {
     final original = _trashValue(raw, _deletedLineKey);
     final lineNo = int.tryParse(_trashValue(raw, _deletedLineNoKey) ?? '');
 
+    var restoredRaw = _stripTrashKeys(raw);
+    final abandonedAt = _trashValue(raw, Task.abandonedAtKey);
+    if (DateTime.tryParse(abandonedAt ?? '') == null) {
+      final deletedAt =
+          DateTime.tryParse(_trashValue(raw, _deletedAtKey) ?? '') ??
+          (await trashFile.stat()).modified;
+      restoredRaw = _insertFrontmatterLines(restoredRaw, [
+        '${Task.abandonedAtKey}: ${deletedAt.toIso8601String()}',
+      ]);
+    }
     await _kernelDir.create(recursive: true);
-    await File(_sidecarPathOf(id)).writeAsString(_stripTrashKeys(raw));
-    await trashFile.delete();
+    await File(_sidecarPathOf(id)).writeAsString(restoredRaw);
 
     final document = await _readDocument(documentCodec);
     // 原行一字不动地插回原位：指纹不变，两条文档照旧走第 1 档配对。
@@ -473,7 +490,14 @@ class MarkdownTaskRepository implements TaskRepository {
           }
           return null;
         }();
-    if (line == null || line.isEmpty) return;
+    if (line == null || line.isEmpty) {
+      final sidecar = sidecarCodec.decode(restoredRaw).task;
+      await _appendLine(
+        sidecar.title.isEmpty ? sidecar.copyWith(title: id) : sidecar,
+      );
+      await trashFile.delete();
+      return;
+    }
 
     if (lineNo == null || lineNo >= document.lines.length) {
       // 行号丢了/文档被改短：退化为"按第一个标签找同名小节，追加到末尾"
@@ -482,11 +506,13 @@ class MarkdownTaskRepository implements TaskRepository {
         line,
         parsed == null || parsed.tags.isEmpty ? null : parsed.tags.first,
       );
+      await trashFile.delete();
       return;
     }
     final lines = List<String>.from(document.lines)
       ..insert(lineNo.clamp(0, document.lines.length), line);
     await _docFile.writeAsString(document.join(lines));
+    await trashFile.delete();
   }
 
   @override
@@ -549,7 +575,10 @@ class MarkdownTaskRepository implements TaskRepository {
       if (line != null) '$_deletedLineKey: $line',
       if (index != null) '$_deletedLineNoKey: $index',
     ];
-    if (insert.isEmpty) return raw;
+    return _insertFrontmatterLines(raw, insert);
+  }
+
+  static String _insertFrontmatterLines(String raw, List<String> insert) {
     final lines = raw.split('\n');
     if (lines.isEmpty || lines.first.trim() != '---') return raw;
     var close = -1;
@@ -785,13 +814,13 @@ class MarkdownTaskRepository implements TaskRepository {
 
   Future<Task?> _readSidecar(String id) => _readSidecarFrom(_sidecarPathOf(id));
 
-  Future<Task?> _readSidecarFrom(String path) async {
+  Future<Task?> _readSidecarFrom(String path, {bool cache = true}) async {
     final f = File(path);
     if (!f.existsSync()) return null;
     try {
       final raw = await f.readAsString();
       final decoded = sidecarCodec.decode(raw).task;
-      _lastSeenSidecar[decoded.id] = raw;
+      if (cache) _lastSeenSidecar[decoded.id] = raw;
       // digest 是"两条文档之间的接线"，不是任务事实，所以它留在 metadata 里
       // 供匹配使用（_merge 会把它挡在最终 Task 之外，_writeSidecar 会把它写回）。
       return decoded;

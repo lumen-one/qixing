@@ -30,6 +30,33 @@ void main() {
   File doc() => File('${tmp.path}/tasks.md');
   File kernel(String id) => File('${tmp.path}/.gtd/$id.md');
 
+  test('长期任务的废弃标记跨重启、删除与恢复保留，任务原行保持原样', () async {
+    const original = '- [ ] 手写任务   保留空格 %%创建 2026-10-07,15:30%%';
+    await doc().writeAsString('$original\n');
+    final task = (await repo.loadAll()).single;
+    final stamp = DateTime(2026, 10, 8, 10);
+    await repo.save(
+      task.copyWith(
+        metadata: {
+          ...task.metadata,
+          Task.abandonedAtKey: stamp.toIso8601String(),
+        },
+      ),
+      preserveHumanLine: true,
+    );
+    expect(await doc().readAsString(), '$original\n');
+
+    final reopened = MarkdownTaskRepository(tmp.path);
+    expect((await reopened.loadAll()).single.abandonedAt, stamp);
+    await reopened.moveToTrash(task.id);
+    expect(await reopened.loadAll(), isEmpty);
+    await reopened.restore(task.id);
+    final restored = (await reopened.loadAll()).single;
+    expect(restored.id, task.id);
+    expect(restored.abandonedAt, stamp);
+    expect(await doc().readAsString(), contains(original));
+  });
+
   Task makeTask() => Task(
         id: 'task-001',
         title: '完成 Agent 调度论文阅读',

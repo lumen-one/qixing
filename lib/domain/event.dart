@@ -9,6 +9,8 @@ enum DomainEventType {
   taskReopened,  // 恢复未完成（撤销一次完成；ui 文档 §6.7 已完成页）
   taskSnoozed,
   workLogged,
+  taskAbandoned,
+  abandonedTaskRestored,
   taskDeleted,
   taskPinned,     // 插队（持久意图，保持到完成；ui 文档决议 9）
   taskPicked,     // 挑到今日（散件附今日尾部；决议 8/13）

@@ -104,6 +104,26 @@ void main() {
   });
 
   group('软删除三件套（D11）', () {
+    test('废弃的时点任务不再提醒，恢复时保留截止时间', () async {
+      final now = DateTime(2026, 10, 7, 12);
+      final svc = makeService(clock: () => now);
+      final due = now.add(const Duration(hours: 1));
+      final task = await svc.createTask(
+        title: '未来约定',
+        type: TaskType.fixed,
+        deadline: due,
+        estimatedWorkMinutes: 0,
+      );
+      expect(svc.allPointReminders(), isNotEmpty);
+      await svc.abandonTasks([task.id]);
+      expect(svc.allPointReminders(), isEmpty);
+      expect(await svc.markPointFired(task.id, due), isFalse);
+      expect(svc.tasks, isEmpty);
+      await svc.restoreAbandonedTasks([task.id]);
+      expect(svc.byId(task.id)?.deadline, due);
+      expect(svc.allPointReminders(), isNotEmpty);
+    });
+
     test('删除 → 回收站 → 恢复 → 清空', () async {
       final svc = makeService();
       final t = await svc.createTask(title: '要删的');
@@ -114,7 +134,8 @@ void main() {
       expect(trash.single.task.id, t.id);
 
       await svc.restoreTask(t.id);
-      expect(svc.byId(t.id), isNotNull);
+      expect(svc.byId(t.id), isNull);
+      expect(svc.abandonedTasks.single.id, t.id);
       expect((await svc.loadTrash()), isEmpty);
 
       await svc.deleteTask(t.id);

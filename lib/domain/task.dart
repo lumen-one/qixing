@@ -65,6 +65,13 @@ class Task {
 
   final TaskStatus status;
 
+  static const abandonedAtKey = 'abandoned_at';
+
+  DateTime? get abandonedAt =>
+      DateTime.tryParse(metadata[abandonedAtKey] ?? '');
+
+  bool get isAbandoned => abandonedAt != null;
+
   /// 用户 snooze 的"不要早于该时刻再提醒"。这是用户意图，属于事实，
   /// 因此持久化到 frontmatter；而 nextReminder 是计算结果，不持久化。
   final DateTime? snoozedUntil;
@@ -120,7 +127,7 @@ class Task {
   /// 时点性提醒的到点时刻（开始型到点 / 设了响的周期实例）：
   /// 事件时刻 = deadline，被 snooze 时取"推迟到"的时刻（决议 23/26）。
   DateTime? get pointReminderAt {
-    if (type == TaskType.flex) return null;
+    if (isAbandoned || type == TaskType.flex) return null;
     if (type == TaskType.routine && !routineRemind) return null;
     final d = deadline;
     if (d == null) return null;
@@ -144,7 +151,11 @@ class Task {
   /// 有没有资格挂起（决议 47 的判据）：**'长期'（没估工时）且没有截止**的散件。
   /// 有了日期或换成数字工时就归调度管——命令层此刻清标记，视图与菜单按它判断。
   bool get canBeInProgress =>
-      type == TaskType.flex && deadline == null && isLongTerm && !isCompleted;
+      type == TaskType.flex &&
+      deadline == null &&
+      isLongTerm &&
+      !isCompleted &&
+      !isAbandoned;
 
   /// **有效的挂起**：标记在、且这件现在仍有资格挂。
   ///

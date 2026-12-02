@@ -93,7 +93,7 @@ class SlackPriorityScheduler implements Scheduler {
     final sortable = <_TaskView>[];
 
     for (final task in tasks) {
-      if (task.isCompleted) continue;
+      if (task.isCompleted || task.isAbandoned) continue;
       // ui-interaction.md §10 #2/#3：只有截止型（flex）进调度。
       // fixed 不进调度（走 AlarmPort 时点闹钟）；周期实例不占工时、默认不响
       // （决议 5/12）；无截止 flex（散件）不参与 overdue/infeasible 派生、永不提醒。

@@ -5,11 +5,82 @@ part of '../task_service.dart';
 /// 以 extension 形式挂在 [TaskService] 上（part of 同一库），调用方所见 API
 /// 与拆分前完全一致；static 成员仍在主文件的类体内。
 extension TaskServiceTrash on TaskService {
-  /// 删除 = 软删除（D11）：内核属性文件移入 `.gtd/.trash/`、人类文档那一行注释掉，
-  /// Obsidian 可见可捞；撤销走 [restoreTask]。
-  Future<void> deleteTask(String id,
-      {EventOrigin origin = EventOrigin.user}) async {
-    _require(id);
+  /// 废弃保留任务和完成记录，供撤销或稍后恢复。
+  Future<void> abandonTasks(
+    List<String> ids, {
+    EventOrigin origin = EventOrigin.user,
+  }) async {
+    final at = now().toIso8601String();
+    final updated = [
+      for (final id in ids.toSet())
+        if (byId(id) case final task?)
+          TaskService._withMeta(task, (m) => {...m, Task.abandonedAtKey: at}),
+    ];
+    await _persistBatch(
+      updated,
+      DomainEventType.taskAbandoned,
+      origin,
+      preserveHumanLine: true,
+    );
+  }
+
+  /// 显式恢复回到未完成清单，撤销则保留废弃前的完成状态。
+  Future<void> restoreAbandonedTasks(
+    List<String> ids, {
+    bool undo = false,
+    EventOrigin origin = EventOrigin.user,
+  }) async {
+    final updated = [
+      for (final id in ids.toSet())
+        if (byId(id, includeAbandoned: true) case final task?
+            when task.isAbandoned)
+          _restoreAbandoned(task, undo: undo),
+    ];
+    await _persistBatch(
+      updated,
+      DomainEventType.abandonedTaskRestored,
+      origin,
+      preserveHumanLine: undo,
+    );
+  }
+
+  Task _restoreAbandoned(Task task, {required bool undo}) {
+    final restored = TaskService._withMeta(
+      task,
+      (m) => m..remove(Task.abandonedAtKey),
+    );
+    if (undo) return restored;
+    if (task.type == TaskType.routine) {
+      // 历史实例也需要在普通任务清单里有落点。
+      final converted = TaskService._withMeta(restored, (m) {
+        m
+          ..remove('type')
+          ..remove('routine')
+          ..remove('routine_date')
+          ..remove('routine_remind')
+          ..remove('routine_skipped');
+        if (task.deadline != null) m['type'] = 'fixed';
+        return m;
+      });
+      return TaskService._asUncompleted(
+        converted,
+      ).copyWith(clearWork: task.deadline == null);
+    }
+    if (restored.status == TaskStatus.snoozed &&
+        !(restored.snoozedUntil?.isAfter(now()) ?? false)) {
+      return restored.copyWith(status: TaskStatus.active, clearSnooze: true);
+    }
+    return restored.isCompleted
+        ? TaskService._asUncompleted(restored)
+        : restored;
+  }
+
+  /// 软删除：内核属性文件移入 `.gtd/.trash/`，人类文档里移除原行。
+  Future<void> deleteTask(
+    String id, {
+    EventOrigin origin = EventOrigin.user,
+  }) async {
+    if (byId(id, includeAbandoned: true) == null) return;
     await repo.moveToTrash(id);
     _tasks = _tasks.where((t) => t.id != id).toList();
     _emit(DomainEventType.taskDeleted, id, origin);
@@ -22,7 +93,7 @@ extension TaskServiceTrash on TaskService {
       {EventOrigin origin = EventOrigin.user}) async {
     final targets = [
       for (final id in ids)
-        if (byId(id) != null) id,
+        if (byId(id, includeAbandoned: true) != null) id,
     ];
     if (targets.isEmpty) return;
     for (final id in targets) {
@@ -34,9 +105,11 @@ extension TaskServiceTrash on TaskService {
     await recomputeSchedule(origin: origin);
   }
 
-  /// 批量撤销删除（一次删多件的撤销 toast）：恢复完统一回读一次再发一个事件。
-  Future<void> restoreTasks(List<String> ids,
-      {EventOrigin origin = EventOrigin.user}) async {
+  /// 批量从回收站恢复到废弃分类，统一回读一次再发一个事件。
+  Future<void> restoreTasks(
+    List<String> ids, {
+    EventOrigin origin = EventOrigin.user,
+  }) async {
     if (ids.isEmpty) return;
     for (final id in ids) {
       await repo.restore(id);
@@ -46,9 +119,11 @@ extension TaskServiceTrash on TaskService {
     _emit(DomainEventType.taskRestored, ids.first, origin);
   }
 
-  /// 从回收站恢复（撤销窗口 / 设置页回收列表）。
-  Future<void> restoreTask(String id,
-      {EventOrigin origin = EventOrigin.user}) async {
+  /// 从回收站恢复到废弃分类。
+  Future<void> restoreTask(
+    String id, {
+    EventOrigin origin = EventOrigin.user,
+  }) async {
     await repo.restore(id);
     // 这里必须读盘：回收站里的任务不在内存 `_tasks` 中（v1.16 起命令默认
     // 不再回读，只有这种"盘上有、内存里没有"的情况才需要）。

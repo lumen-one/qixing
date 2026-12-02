@@ -95,11 +95,16 @@ class TaskService {
 
   final List<String> _persistFailures = [];
 
-  List<Task> get tasks => List.unmodifiable(_tasks);
+  List<Task> get tasks =>
+      List.unmodifiable(_tasks.where((t) => !t.isAbandoned));
 
-  Task? byId(String id) {
+  List<Task> get abandonedTasks =>
+      _tasks.where((t) => t.isAbandoned).toList()
+        ..sort((a, b) => b.abandonedAt!.compareTo(a.abandonedAt!));
+
+  Task? byId(String id, {bool includeAbandoned = false}) {
     for (final t in _tasks) {
-      if (t.id == id) return t;
+      if (t.id == id && (includeAbandoned || !t.isAbandoned)) return t;
     }
     return null;
   }
@@ -138,7 +143,7 @@ class TaskService {
       return;
     }
     lastSchedule = scheduler.schedule(
-      tasks: _tasks,
+      tasks: tasks,
       now: now(),
       workRule: workRule,
       anchors: _carriableAnchors(),
@@ -254,7 +259,8 @@ class TaskService {
     for (final t in loaded) {
       // A4：snooze 到期自动回到 active。`snoozedUntil` 缺失的 snoozed 也算过期
       // （状态机不允许它出现，但手改 metadata 造得出来，不能让它永久卡住）。
-      if (t.status == TaskStatus.snoozed &&
+      if (!t.isAbandoned &&
+          t.status == TaskStatus.snoozed &&
           (t.snoozedUntil == null || !t.snoozedUntil!.isAfter(current))) {
         final fixed = t.copyWith(status: TaskStatus.active, clearSnooze: true);
         await repo.save(fixed);
@@ -398,14 +404,16 @@ class TaskService {
       throw ArgumentError('周期实例不能恢复（实例是临时的；要续节奏请编辑规则）');
     }
     if (!cur.isCompleted) return cur;
-    final updated = cur.copyWith(
-      status: TaskStatus.active,
-      clearCompletedAt: true,
-      remainingWork: cur.isLongTerm ? null : cur.estimatedWork,
-    );
+    final updated = _asUncompleted(cur);
     await _persist(updated, origin, DomainEventType.taskReopened);
     return updated;
   }
+
+  static Task _asUncompleted(Task task) => task.copyWith(
+    status: TaskStatus.active,
+    clearCompletedAt: true,
+    remainingWork: task.estimatedWork,
+  );
 
   /// 推迟不是简单 Timer：改变任务状态后触发对整个任务集合的重新调度。
   /// D8 语义：[minutes] 为**自然时间**分钟（≤120 的短推）。
@@ -742,7 +750,7 @@ class TaskService {
     final cutoff = now().subtract(pointReminderGrace);
     final out = <PointReminder>[];
     for (final t in _tasks) {
-      if (t.isCompleted) continue;
+      if (t.isAbandoned || t.isCompleted) continue;
       for (final at in _pointStations(t)) {
         if (at.isBefore(cutoff)) continue; // 错过
         out.add(PointReminder(taskId: t.id, at: at));
@@ -844,7 +852,7 @@ class TaskService {
   bool get hasExpiredSnooze {
     final current = now();
     for (final t in _tasks) {
-      if (t.status != TaskStatus.snoozed) continue;
+      if (t.isAbandoned || t.status != TaskStatus.snoozed) continue;
       final until = t.snoozedUntil;
       if (until == null || !until.isAfter(current)) return true;
     }
@@ -929,7 +937,7 @@ class TaskService {
     final deliveryAt = deliveryWindows.resolveDelivery(s.nextReminderAt!);
     if (now().isBefore(deliveryAt)) return null;
     final taskId = s.nextReminderTaskId ?? s.nextTaskId;
-    if (taskId == null) return null;
+    if (taskId == null || byId(taskId) == null) return null;
     // 响过之后这件任务的锚点作废：重算要给出"下一轮"，不能沿用刚响的那个。
     // 与上面的"到期 snooze"一样，两条重锚都走读盘——到点是时间驱动的，
     // `_reload` 顺带把到期的 snooze 拉回 active（A4），内存态不知道时间过去了。
@@ -975,13 +983,17 @@ class TaskService {
   /// 顺序很关键（v1.16）：**先把内存 `_tasks` 换成终态并发事件，再去落盘**。
   /// 事件是 UI 刷新的唯一触发器，放在落盘之后就等于让"界面看到新顺序"等
   /// N 次文件写——那几帧里列表还是旧顺序，条目先弹回原位再跳到新位置（闪动）。
-  Future<List<Task>> _persistBatch(List<Task> updated, DomainEventType type,
-      EventOrigin origin) async {
+  Future<List<Task>> _persistBatch(
+    List<Task> updated,
+    DomainEventType type,
+    EventOrigin origin, {
+    bool preserveHumanLine = false,
+  }) async {
     if (updated.isEmpty) return const [];
     final byIdMap = {for (final t in updated) t.id: t};
     _tasks = [for (final x in _tasks) byIdMap[x.id] ?? x];
     _emit(type, updated.first.id, origin);
-    await _saveAll(updated);
+    await _saveAll(updated, preserveHumanLine: preserveHumanLine);
     await recomputeSchedule(origin: origin);
     return List.unmodifiable(updated);
   }
@@ -996,10 +1008,13 @@ class TaskService {
   /// 落盘：失败**只记不抛**——内存态已经是界面看到的终态，抛出去只会让命令
   /// 半途而废、UI 停在更不一致的地方。写不进去的任务留在 [persistFailures]
   /// 里，供设置页/日志查（下次任意一次从盘回流会把它冲掉）。
-  Future<void> _saveAll(List<Task> tasks) async {
+  Future<void> _saveAll(
+    List<Task> tasks, {
+    bool preserveHumanLine = false,
+  }) async {
     for (final t in tasks) {
       try {
-        await repo.save(t);
+        await repo.save(t, preserveHumanLine: preserveHumanLine);
       } catch (e) {
         _persistFailures.add('${t.id}: $e');
       }

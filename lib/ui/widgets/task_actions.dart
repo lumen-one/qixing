@@ -7,7 +7,7 @@ import '../dialogs/edit_task_sheet.dart';
 import '../dialogs/snooze_sheet.dart';
 import '../theme.dart';
 
-/// 长按菜单（决议 23/25：按组上下文相关）+ 软删除撤销 toast（决议 15）。
+/// 长按菜单（决议 23/25：按组上下文相关）+ 废弃撤销 toast（决议 15）。
 ///
 /// [onSelectMode] 不为空时，菜单最后多一行『多选』（§10#23）：它是**模式切换**
 /// 不是命令，所以不进 [taskMenuEntries] 那份条目表——那张表装的全是命令。
@@ -34,6 +34,7 @@ Future<void> showTaskMenu(
       TaskMenuKind.overdue => '逾期',
       TaskMenuKind.inProgress => '挂起中',
       TaskMenuKind.completed => '已完成',
+      TaskMenuKind.abandoned => '废弃',
       TaskMenuKind.trash => '回收站',
       TaskMenuKind.loose => '散件',
       TaskMenuKind.branch => '支线',
@@ -54,19 +55,21 @@ List<TaskMenuEntry> taskMenuEntries(
   AppController controller,
   Task task,
   TaskMenuKind kind,
-) =>
-    switch (kind) {
-      TaskMenuKind.routine => _routineEntries(context, controller, task),
-      TaskMenuKind.pool => _poolEntries(context, controller, task),
-      TaskMenuKind.loose => _looseEntries(context, controller, task),
-      TaskMenuKind.completed => _completedEntries(context, controller, task),
-      // 回收站里的件不在任何清单里：只有"捞回来"与"真删"两条路。
-      TaskMenuKind.trash => _trashEntries(context, controller, task),
-      // 日历弹窗（§6.4）：点按是改期，动作全在长按菜单里。直接复用今日清单那张表——
-      // kind 不是 flex，所以不会给出『插队到最前』（"最前"是今日清单的位置）。
-      TaskMenuKind.calendar => _todayEntries(context, controller, task, kind),
-      _ => _todayEntries(context, controller, task, kind),
-    };
+) => switch (kind) {
+  TaskMenuKind.routine => _routineEntries(context, controller, task),
+  TaskMenuKind.pool => _poolEntries(context, controller, task),
+  TaskMenuKind.loose => _looseEntries(context, controller, task),
+  TaskMenuKind.completed => _completedEntries(context, controller, task),
+  TaskMenuKind.abandoned => [
+    ('删除', Icons.delete_outline, () => controller.deleteTask(task.id)),
+    ('恢复', Icons.restore, () => controller.restoreAbandonedTasks([task.id])),
+  ],
+  TaskMenuKind.trash => _trashEntries(context, controller, task),
+  // 日历弹窗（§6.4）：点按是改期，动作全在长按菜单里。直接复用今日清单那张表——
+  // kind 不是 flex，所以不会给出『插队到最前』（"最前"是今日清单的位置）。
+  TaskMenuKind.calendar => _todayEntries(context, controller, task, kind),
+  _ => _todayEntries(context, controller, task, kind),
+};
 
 /// 『归到支线』这一条（panels/branch.md『从任务这一侧归堆』）：从任务出发
 /// 挑线，勾选式，一件任务可以同时挂几条线，也能在原地拿出来。
@@ -147,9 +150,9 @@ List<TaskMenuEntry> _todayEntries(BuildContext context,
           title: kind == TaskMenuKind.picked ? '编辑（可顺手转正）' : '编辑任务')
     ),
     (
-      '删除',
-      Icons.delete_outline,
-      () => deleteTaskWithUndo(context, controller, task)
+      '废弃',
+      Icons.archive_outlined,
+      () => abandonTaskWithUndo(context, controller, task),
     ),
   ];
 }
@@ -227,7 +230,7 @@ Future<void> _showMenuSheet(
     context: context,
     builder: (ctx) => SafeArea(
       // 可滚：今日页那个菜单本来就有五六行（完成 / 推迟 / 挂起 / 插队 / 编辑 /
-      // 删除），再加『多选』在矮屏上会顶出 sheet 的限高——溢出的那几行点不到。
+      // 废弃），再加『多选』在矮屏上会顶出 sheet 的限高——溢出的那几行点不到。
       child: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -296,7 +299,7 @@ class _SelectModeTile extends StatelessWidget {
 /// [pool] = 任务池（计划段与散件段同款，决议 13）。
 /// [loose] = 今日页 ⑥ 散件段（仅无排序档，ui 文档 §6.1）。
 /// [inProgress] = 今日页最顶的挂起组（决议 47：长期散件"每天做一点"）。
-/// [completed] = 已完成页（ui 文档 §6.7：只有恢复未完成 / 删除）。
+/// [completed] = 已完成页（ui 文档 §6.7：只有恢复未完成 / 废弃）。
 /// [branch] = 支线视图（ui 文档 §6.12：条目是任务引用，动作与今日清单同款）。
 /// [calendar] = 日历弹窗的当天列表（ui 文档 §6.4：点按改期，其余动作在长按菜单）。
 enum TaskMenuKind {
@@ -309,6 +312,7 @@ enum TaskMenuKind {
   loose,
   inProgress,
   completed,
+  abandoned,
   branch,
   calendar,
 
@@ -334,7 +338,7 @@ class _MenuTag extends StatelessWidget {
 
 typedef TaskMenuEntry = (String, IconData, Future<void> Function());
 
-/// 已完成页条目（ui 文档 §6.7）：动作只有两个——恢复未完成 / 删除。
+/// 已完成页条目（ui 文档 §6.7）：动作只有两个——恢复未完成 / 废弃。
 /// **例行实例不给恢复**：实例是临时的，恢复一个往日实例它会从所有清单里消失
 /// （今日清单只收当天实例、池子不收实例）——要续节奏去设置页『编辑规则』。
 /// 恢复即撤销一次完成（误触兜底）：人类文档那行回 `- [ ]`，剩余工作量回满。
@@ -348,14 +352,14 @@ List<TaskMenuEntry> _completedEntries(
         () => controller.reopenTask(task.id)
       ),
     (
-      '删除',
-      Icons.delete_outline,
-      () => deleteTaskWithUndo(context, controller, task)
+      '废弃',
+      Icons.archive_outlined,
+      () => abandonTaskWithUndo(context, controller, task),
     ),
   ];
 }
 
-/// 回收站条目（[panels/trash.md](../../../docs/panels/trash.md)）：**恢复** /
+/// 回收站条目（[panels/trash.md](../../../docs/panels/trash.md)）：**恢复废弃** /
 /// **彻底删除**。
 ///
 /// 这里不摆『删除』——它已经在回收站里了，"再软删一次"没有意义；真删不可恢复，
@@ -363,13 +367,28 @@ List<TaskMenuEntry> _completedEntries(
 List<TaskMenuEntry> _trashEntries(
     BuildContext context, AppController controller, Task task) {
   return [
-    ('恢复', Icons.restore, () => controller.restoreTask(task.id)),
+    ('恢复废弃', Icons.restore, () => restoreTrashTask(context, controller, task)),
     (
       '彻底删除',
       Icons.delete_forever,
       () => purgeTrashTask(context, controller, task),
     ),
   ];
+}
+
+Future<void> restoreTrashTask(
+  BuildContext context,
+  AppController controller,
+  Task task,
+) async {
+  await controller.restoreTask(task.id);
+  if (!context.mounted) return;
+  ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+    SnackBar(
+      content: Text('「${task.title}」已恢复到废弃分类'),
+      duration: const Duration(seconds: 2),
+    ),
+  );
 }
 
 /// 彻底删除回收站里的一条：二次确认之后才动，不可恢复。
@@ -418,16 +437,16 @@ List<TaskMenuEntry> _looseEntries(
       () => showEditSheet(context, controller, task: task)
     ),
     (
-      '删除',
-      Icons.delete_outline,
-      () => deleteTaskWithUndo(context, controller, task)
+      '废弃',
+      Icons.archive_outlined,
+      () => abandonTaskWithUndo(context, controller, task),
     ),
   ];
 }
 
 /// 任务池条目（决议 13：散件段与计划段同款）：
 /// 长期任务的『挂起进行』（v0.17，决议 47）/ 挑到今日（不转正，附今日尾部）/
-/// 完成 / 编辑（补属性即转正）/ 删除。
+/// 完成 / 编辑（补属性即转正）/ 废弃。
 ///
 /// **无排序档的散件段换一套**：池子里只剩被搬过来的那些（`loose_home: pool`），
 /// 给的是『移到今日清单』——那一档不跑定期挑，⑤ 不存在，"挑到今日"没有去处。
@@ -458,9 +477,9 @@ List<TaskMenuEntry> _poolEntries(
       () => showEditSheet(context, controller, task: task)
     ),
     (
-      '删除',
-      Icons.delete_outline,
-      () => deleteTaskWithUndo(context, controller, task)
+      '废弃',
+      Icons.archive_outlined,
+      () => abandonTaskWithUndo(context, controller, task),
     ),
   ];
 }
@@ -483,22 +502,25 @@ Future<void> showPoolMenu(
   );
 }
 
-/// 删除 = 软删除（D11）：内核属性文件进 `.gtd/.trash/`、人类文档那一行注释掉
-/// + 撤销 toast（约 4 秒），无二次确认。
-Future<void> deleteTaskWithUndo(
-    BuildContext context, AppController controller, Task task) async {
-  await controller.deleteTask(task.id);
+/// 将任务收进废弃分类，并提供撤销。
+Future<void> abandonTaskWithUndo(
+  BuildContext context,
+  AppController controller,
+  Task task,
+) async {
+  await controller.abandonTasks([task.id]);
   if (!context.mounted) return;
   ScaffoldMessenger.of(context).showSnackBar(
     SnackBar(
-      content: Text('已删除「${task.title}」'),
+      content: Text('已废弃「${task.title}」'),
       // 新版 Flutter 里带 action 的 SnackBar 默认 persist（到点不消失，等用户点
       // action）——与决议 15 的"撤销 toast"口径冲突，显式关掉。
       persist: false,
       duration: const Duration(seconds: 4),
       action: SnackBarAction(
         label: '撤销',
-        onPressed: () => controller.restoreTask(task.id),
+        onPressed: () =>
+            controller.restoreAbandonedTasks([task.id], undo: true),
       ),
     ),
   );

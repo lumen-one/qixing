@@ -212,7 +212,7 @@ class _ActionsRow extends StatelessWidget {
 
 /// 选择模式的批处理条（§10#23）：动作固定两颗，**不随页换**——
 /// 『完成』的计数只数未完成的（已完成页选中的东西不能再完成，计数 0 时不可用），
-/// 『删除』数全部。选中跨页保留，所以这里不去看"当前是哪一页"。
+/// 『废弃』数全部。选中跨页保留，所以这里不去看"当前是哪一页"。
 class SelectionBar extends StatelessWidget {
   final AppController controller;
   final TaskSelection selection;
@@ -261,10 +261,11 @@ class SelectionBar extends StatelessWidget {
             ),
             const SizedBox(width: 6),
             _ActionPill(
-              icon: Icons.delete_outline,
+              icon: Icons.archive_outlined,
+              tooltip: '废弃',
               label: '${ids.length}',
               color: theme.colorScheme.error,
-              onTap: ids.isEmpty ? null : () => _delete(context, ids),
+              onTap: ids.isEmpty ? null : () => _abandon(context, ids),
             ),
           ],
         ),
@@ -281,20 +282,20 @@ class SelectionBar extends StatelessWidget {
     _toast(context, '已完成 ${ids.length} 件');
   }
 
-  /// 批量删除（软删除）+ 撤销：一次删多件时撤销恢复这一批。
-  Future<void> _delete(BuildContext context, List<String> ids) async {
+  /// 批量废弃，撤销时恢复整批。
+  Future<void> _abandon(BuildContext context, List<String> ids) async {
     selection.cancel();
-    await controller.deleteTasks(ids);
+    await controller.abandonTasks(ids);
     if (!context.mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('已删除 ${ids.length} 件'),
+        content: Text('已废弃 ${ids.length} 件'),
         // 带 action 的 SnackBar 默认 persist（到点不消失），显式关掉（决议 15）。
         persist: false,
         duration: const Duration(seconds: 4),
         action: SnackBarAction(
           label: '撤销',
-          onPressed: () => controller.restoreTasks(ids),
+          onPressed: () => controller.restoreAbandonedTasks(ids, undo: true),
         ),
       ),
     );
@@ -312,19 +313,21 @@ class _ActionPill extends StatelessWidget {
   final IconData icon;
   final String label;
   final Color color;
+  final String? tooltip;
   final VoidCallback? onTap;
 
   const _ActionPill({
     required this.icon,
     required this.label,
     required this.color,
+    this.tooltip,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
     final enabled = onTap != null;
-    return Opacity(
+    final pill = Opacity(
       opacity: enabled ? 1 : 0.35,
       child: InkWell(
         onTap: onTap,
@@ -353,5 +356,6 @@ class _ActionPill extends StatelessWidget {
         ),
       ),
     );
+    return tooltip == null ? pill : Tooltip(message: tooltip!, child: pill);
   }
 }

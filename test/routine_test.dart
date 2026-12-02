@@ -201,6 +201,22 @@ void main() {
           isNull, reason: '停用后未完成的实例被清掉');
     });
 
+    test('废弃的周期实例在回收站里也不重复生成', () async {
+      await routines.create(title: '晨跑');
+      final id = tasks.tasks.single.id;
+      await tasks.abandonTasks([id]);
+      expect(await routines.generateTodayInstances(), 0);
+      await tasks.deleteTask(id);
+      expect(await routines.generateTodayInstances(), 0);
+      expect(tasks.tasks, isEmpty);
+      await tasks.restoreTask(id);
+      expect(tasks.abandonedTasks.single.id, id);
+      await tasks.restoreAbandonedTasks([id]);
+      expect(tasks.tasks.single.type, TaskType.flex);
+      expect(await routines.generateTodayInstances(), 0);
+      expect(tasks.tasks.single.type, TaskType.flex);
+    });
+
     test('weekly 只在选中的日子生成实例', () async {
       await routines.create(
           title: '周报',

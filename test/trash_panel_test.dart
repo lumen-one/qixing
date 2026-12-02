@@ -50,7 +50,51 @@ void main() {
     expect(controller.trashOpen, isTrue);
   });
 
-  testWidgets('回收站页：列出条目，行尾恢复即回清单', (tester) async {
+  testWidgets('已完成任务可废弃，废弃菜单可删除或恢复为未完成', (tester) async {
+    final controller = await build();
+    final first = controller.tasks.firstWhere((task) => task.title == '甲');
+    final second = controller.tasks.firstWhere((task) => task.title == '乙');
+    await controller.complete(first.id);
+    await controller.abandonTasks([second.id]);
+    final selection = TaskSelection();
+    addTearDown(selection.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ListenableBuilder(
+            listenable: controller,
+            builder: (_, _) =>
+                CompletedPanel(controller: controller, selection: selection),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.longPress(find.text('甲'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ListTile, '废弃'));
+    await tester.pumpAndSettle();
+    expect(controller.completedView.isEmpty, isTrue);
+    expect(controller.abandonedTasks.length, 2);
+
+    await tester.longPress(find.text('甲'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ListTile, '恢复'));
+    await tester.pumpAndSettle();
+    expect(controller.taskById(first.id)?.isCompleted, isFalse);
+    expect(find.text('甲'), findsNothing);
+
+    await tester.longPress(find.text('乙'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ListTile, '删除'));
+    await tester.pumpAndSettle();
+    expect(controller.abandonedTasks, isEmpty);
+    await controller.refreshTrash();
+    expect(controller.trashEntries.single.task.id, second.id);
+  });
+
+  testWidgets('回收站页：行尾恢复废弃，任务不回普通清单', (tester) async {
     final controller = await build();
     final ids = [for (final t in controller.tasks) t.id];
     await controller.deleteTask(ids.first);
@@ -70,7 +114,8 @@ void main() {
 
     await tester.tap(find.byIcon(Icons.restore));
     await tester.pumpAndSettle();
-    expect(controller.tasks.any((t) => t.id == ids.first), isTrue);
+    expect(controller.tasks.any((t) => t.id == ids.first), isFalse);
+    expect(controller.abandonedTasks.single.id, ids.first);
     expect(find.text('甲'), findsNothing);
     expect(find.text('回收站是空的'), findsOneWidget);
   });
@@ -126,7 +171,7 @@ void main() {
     expect(tester.takeException(), isNull, reason: '行尾多了日期与按钮，240dp 上不能挤爆');
   });
 
-  testWidgets('长按菜单：恢复 + 彻底删除（二次确认只删一条）', (tester) async {
+  testWidgets('长按菜单：恢复废弃 + 彻底删除（二次确认只删一条）', (tester) async {
     final controller = await build();
     final ids = [for (final t in controller.tasks) t.id];
     await controller.deleteTask(ids.first);
@@ -143,7 +188,7 @@ void main() {
 
     await tester.longPress(find.text('甲'));
     await tester.pumpAndSettle();
-    expect(find.text('恢复'), findsOneWidget);
+    expect(find.text('恢复废弃'), findsOneWidget);
     expect(find.text('彻底删除'), findsOneWidget);
 
     await tester.tap(find.text('彻底删除'));
