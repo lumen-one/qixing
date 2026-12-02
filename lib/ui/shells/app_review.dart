@@ -1,28 +1,25 @@
 import 'package:flutter/material.dart';
 
 import '../../application/timeline.dart';
+import '../../domain/logbook.dart';
+import '../../domain/plan.dart';
 import '../app_controller.dart';
-import '../theme.dart';
 import '../app_format.dart';
+import '../app_surface.dart';
+import '../theme.dart';
+import '../time_format.dart';
 
-/// 月度回顾（`docs/panels/app-home.md`『月度回顾』）。
-///
-/// 从首页的本月月记卡 / 往月分隔卡进来，只有这一个入口。上半区是这个月的月记
-/// （= `记录.md` 的月记，可写）与三个数字，下半区是全宽月历：段外日签一颗小实心点，
-/// 记录段在格子下缘画一条细色带（与记录页同一套四色、按全册段序），今天淡圈。
-/// 点某天 → 回首页滚到那天；空月整月灰着、点不动。
+/// 月历和所选日期的只读回顾。月记从同一页编辑。
 class AppMonthReview extends StatefulWidget {
   final AppController controller;
-
-  /// 从哪个月的卡进来就落哪个月（唯一入口是首页的月记卡）。
   final DateTime initialMonth;
-  final ValueChanged<DateTime> onPickDay;
+  final ValueChanged<DateTime> onLocateInHome;
 
   const AppMonthReview({
     super.key,
     required this.controller,
     required this.initialMonth,
-    required this.onPickDay,
+    required this.onLocateInHome,
   });
 
   @override
@@ -30,110 +27,278 @@ class AppMonthReview extends StatefulWidget {
 }
 
 class _AppMonthReviewState extends State<AppMonthReview> {
-  late DateTime _month =
-      DateTime(widget.initialMonth.year, widget.initialMonth.month);
+  late DateTime _month = DateTime(
+    widget.initialMonth.year,
+    widget.initialMonth.month,
+  );
+  int? _pickedDay;
 
   @override
   void didUpdateWidget(covariant AppMonthReview oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.initialMonth != widget.initialMonth) {
+    if (oldWidget.initialMonth.year != widget.initialMonth.year ||
+        oldWidget.initialMonth.month != widget.initialMonth.month) {
       _month = DateTime(widget.initialMonth.year, widget.initialMonth.month);
+      _pickedDay = null;
     }
   }
 
-  void _shift(int months) {
+  void _showMonth(DateTime month) {
     setState(() {
-      _month = DateTime(_month.year, _month.month + months);
+      _month = DateTime(month.year, month.month);
+      _pickedDay = null;
     });
   }
 
-  /// 写 / 改这个月的月记。空 = 删掉那个月那条（`setMonthNote` 自己吞掉空串）。
-  Future<void> _editGoal() async {
-    final current =
-        widget.controller.logBook.monthNoteOf(_month.year, _month.month)?.text ??
-            '';
+  Future<void> _editMonthNote() async {
+    final month = _month;
+    final current = widget.controller.logBook
+        .monthNoteOf(month.year, month.month)
+        ?.text;
     final text = await showDialog<String>(
       context: context,
-      builder: (_) => _GoalDialog(
-        title: '${monthLabel(_month)}月记',
-        initial: current,
-      ),
+      builder: (_) =>
+          _MonthNoteDialog(title: '${month.month} 月月记', initial: current ?? ''),
     );
-    if (text == null) return;
-    await widget.controller.setMonthNote(_month.year, _month.month, text);
+    if (text != null && mounted) {
+      await widget.controller.setMonthNote(month.year, month.month, text);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: widget.controller,
+    final controller = widget.controller;
+    return ListenableBuilder(
+      listenable: controller,
       builder: (context, _) {
         final theme = Theme.of(context);
-        final muted = theme.colorScheme.onSurfaceVariant;
+        final muted = AppSurface.muted(theme);
         final now = DateTime.now();
-        final today = DateTime(now.year, now.month, now.day);
+        final today = dayOf(now);
+        final currentMonth = DateTime(today.year, today.month);
         final data = buildIndexMonth(
-          book: widget.controller.logBook,
-          tasks: widget.controller.tasks,
+          book: controller.logBook,
+          tasks: controller.tasks,
           month: _month,
           now: now,
         );
-        final goal =
-            widget.controller.logBook.monthNoteOf(_month.year, _month.month)?.text ??
-                '';
-        final bands = AppColors.preset.bandsFor(theme.brightness);
+        final last = DateTime(_month.year, _month.month + 1, 0).day;
+        final plans = <int, List<PlanEntry>>{};
+        for (var day = 1; day <= last; day++) {
+          final date = DateTime(_month.year, _month.month, day);
+          if (date.isAfter(today)) break;
+          final entries = controller.planEntriesFor(date);
+          if (entries.isNotEmpty) plans[day] = entries;
+        }
+        final activity = {
+          ...plans.keys,
+          ...data.noteDots,
+          ...data.segmentBands.keys,
+          ...data.completedByDay.keys,
+        };
+        final selectedDay = _month.isAfter(currentMonth)
+            ? null
+            : _pickedDay ??
+                  (_month == currentMonth
+                      ? today.day
+                      : activity.fold<int?>(null, (latest, day) {
+                              return latest == null || day > latest
+                                  ? day
+                                  : latest;
+                            }) ??
+                            last);
+        final note = controller.logBook.monthNoteOf(_month.year, _month.month);
+        final palette = AppColors.preset.bandsFor(theme.brightness);
 
         return SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(12, 6, 12, 96),
+          padding: const EdgeInsets.fromLTRB(14, 2, 14, 28),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Row(
                 children: [
-                  Text(
-                    monthLabel(_month),
-                    style: theme.textTheme.titleLarge?.copyWith(
-                      fontSize: 20,
-                      fontWeight: FontWeight.w700,
+                  Expanded(
+                    child: Text(
+                      '${_month.year} 年 ${_month.month} 月',
+                      style: theme.textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ),
-                  const Spacer(),
+                  if (_month != currentMonth)
+                    IconButton(
+                      tooltip: '返回本月',
+                      onPressed: () => _showMonth(currentMonth),
+                      icon: const Icon(Icons.today_outlined),
+                    ),
                   IconButton(
                     key: const ValueKey('index-prev'),
                     tooltip: '上个月',
-                    iconSize: 18,
-                    onPressed: () => _shift(-1),
+                    onPressed: () =>
+                        _showMonth(DateTime(_month.year, _month.month - 1)),
                     icon: const Icon(Icons.chevron_left),
                   ),
                   IconButton(
                     key: const ValueKey('index-next'),
                     tooltip: '下个月',
-                    iconSize: 18,
-                    onPressed: () => _shift(1),
+                    onPressed: () =>
+                        _showMonth(DateTime(_month.year, _month.month + 1)),
                     icon: const Icon(Icons.chevron_right),
                   ),
                 ],
               ),
-              const SizedBox(height: 6),
-              _goalCard(theme, goal, muted),
+              _card(
+                theme,
+                InkWell(
+                  onTap: _editMonthNote,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 10,
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '月记',
+                                style: theme.textTheme.labelMedium?.copyWith(
+                                  color: muted,
+                                ),
+                              ),
+                              const SizedBox(height: 3),
+                              Text(
+                                note?.text ?? '写一句月记',
+                                maxLines: 3,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                  color: note == null ? muted : null,
+                                  fontWeight: note == null
+                                      ? null
+                                      : FontWeight.w600,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Icon(Icons.edit_outlined, size: 18, color: muted),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
               const SizedBox(height: 10),
-              Text(
-                '完成 ${data.completedCount} 件 · 记录 ${data.segmentCount} 段 · '
-                '日签 ${data.noteDays} 天',
-                style: theme.textTheme.bodySmall
-                    ?.copyWith(fontSize: 12, color: muted),
+              Wrap(
+                spacing: 14,
+                runSpacing: 4,
+                children: [
+                  for (final summary in [
+                    '编排 ${plans.length} 天',
+                    '日签 ${data.noteDays} 天',
+                    '记录 ${data.segmentCount} 段',
+                    '完成 ${data.completedCount} 件',
+                  ])
+                    Text(
+                      summary,
+                      style: theme.textTheme.bodySmall?.copyWith(color: muted),
+                    ),
+                ],
               ),
-              const SizedBox(height: 12),
-              _weekHeader(theme, muted),
-              const SizedBox(height: 2),
-              ..._weeks(
-                theme: theme,
-                data: data,
-                today: today,
-                muted: muted,
-                bands: bands,
+              const SizedBox(height: 10),
+              _card(
+                theme,
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(5, 9, 5, 10),
+                  child: Column(
+                    children: [
+                      Row(
+                        children: [
+                          for (final label in [
+                            '一',
+                            '二',
+                            '三',
+                            '四',
+                            '五',
+                            '六',
+                            '日',
+                          ])
+                            Expanded(
+                              child: Text(
+                                label,
+                                textAlign: TextAlign.center,
+                                style: theme.textTheme.labelMedium?.copyWith(
+                                  color: muted,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      for (
+                        var start = 2 - _month.weekday;
+                        start <= last;
+                        start += 7
+                      )
+                        Row(
+                          children: [
+                            for (var day = start; day < start + 7; day++)
+                              Expanded(
+                                child: day < 1 || day > last
+                                    ? const SizedBox.shrink()
+                                    : _dayCell(
+                                        theme,
+                                        DateTime(
+                                          _month.year,
+                                          _month.month,
+                                          day,
+                                        ),
+                                        today: today,
+                                        selected: day == selectedDay,
+                                        hasPlan: plans.containsKey(day),
+                                        hasNote: data.noteDots.contains(day),
+                                        hasCompleted: data.completedByDay
+                                            .containsKey(day),
+                                        band: _band(
+                                          data.segmentBands[day],
+                                          palette,
+                                        ),
+                                      ),
+                              ),
+                          ],
+                        ),
+                      const SizedBox(height: 5),
+                      Wrap(
+                        spacing: 15,
+                        runSpacing: 6,
+                        alignment: WrapAlignment.center,
+                        children: [
+                          _legend(theme, _planMark(theme), '编排'),
+                          _legend(theme, _noteMark(theme), '日签'),
+                          _legend(theme, _completedMark(theme), '完成'),
+                          _legend(theme, _segmentMark(muted), '记录段'),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
               ),
-              const SizedBox(height: 24),
+              const SizedBox(height: 13),
+              if (selectedDay != null)
+                _dailyReview(
+                  context,
+                  day: DateTime(_month.year, _month.month, selectedDay),
+                  now: now,
+                  plan: plans[selectedDay] ?? const [],
+                  band: _band(data.segmentBands[selectedDay], palette),
+                )
+              else
+                Text(
+                  '这个月还没开始',
+                  style: theme.textTheme.bodySmall?.copyWith(color: muted),
+                ),
             ],
           ),
         );
@@ -141,55 +306,105 @@ class _AppMonthReviewState extends State<AppMonthReview> {
     );
   }
 
-  Widget _goalCard(ThemeData theme, String goal, Color muted) {
-    final written = goal.isNotEmpty;
-    return Container(
-      decoration: BoxDecoration(
-        color: theme.cardTheme.color ?? theme.colorScheme.surface,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: Color.alphaBlend(
-            theme.colorScheme.onSurface.withValues(alpha: 0.08),
-            theme.cardTheme.color ?? theme.colorScheme.surface,
+  Color? _band(int? index, List<Color> palette) =>
+      index == null ? null : palette[index % palette.length];
+
+  Widget _card(ThemeData theme, Widget child) => Material(
+    color: AppSurface.card(theme),
+    shape: RoundedRectangleBorder(
+      side: BorderSide(color: AppSurface.edge(theme)),
+      borderRadius: BorderRadius.circular(18),
+    ),
+    clipBehavior: Clip.antiAlias,
+    child: child,
+  );
+
+  Widget _dayCell(
+    ThemeData theme,
+    DateTime day, {
+    required DateTime today,
+    required bool selected,
+    required bool hasPlan,
+    required bool hasNote,
+    required bool hasCompleted,
+    required Color? band,
+  }) {
+    final future = day.isAfter(today);
+    final isToday = day == today;
+    final muted = AppSurface.muted(theme);
+    final onTap = future ? null : () => setState(() => _pickedDay = day.day);
+    return Semantics(
+      key: ValueKey('index-day-${day.year}-${day.month}-${day.day}'),
+      button: true,
+      enabled: !future,
+      selected: selected,
+      label: [
+        dayTitle(day, now: today),
+        if (hasPlan) '有编排',
+        if (hasNote) '有日签',
+        if (hasCompleted) '有完成事项',
+        if (band != null) '有记录段',
+      ].join('，'),
+      onTap: onTap,
+      excludeSemantics: true,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 1, vertical: 1),
+        child: Ink(
+          decoration: BoxDecoration(
+            color: selected ? AppSurface.tint(theme) : null,
+            borderRadius: BorderRadius.circular(10),
+            border: isToday
+                ? Border.all(color: AppColors.accent.withValues(alpha: 0.55))
+                : null,
           ),
-        ),
-      ),
-      child: Material(
-        color: Colors.transparent,
-        borderRadius: BorderRadius.circular(18),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: _editGoal,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
-            child: Row(
+          child: InkWell(
+            borderRadius: BorderRadius.circular(10),
+            onTap: onTap,
+            child: Stack(
+              alignment: Alignment.bottomCenter,
               children: [
-                Expanded(
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(0, 3, 0, 5),
                   child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(
-                        '${_month.month} 月月记',
-                        style: theme.textTheme.bodySmall
-                            ?.copyWith(fontSize: 12, color: muted),
+                        '${day.day}',
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: future ? muted.withValues(alpha: 0.4) : null,
+                          fontWeight: selected || isToday
+                              ? FontWeight.w700
+                              : null,
+                        ),
                       ),
                       const SizedBox(height: 2),
-                      Text(
-                        written ? goal : '写一句月记',
-                        maxLines: 3,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          fontSize: 15,
-                          fontWeight: written ? FontWeight.w600 : null,
-                          color: written
-                              ? theme.colorScheme.onSurface
-                              : muted,
+                      SizedBox(
+                        height: 12,
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            if (hasPlan) _planMark(theme),
+                            if (hasNote)
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 2,
+                                ),
+                                child: _noteMark(theme),
+                              ),
+                            if (hasCompleted) _completedMark(theme),
+                          ],
                         ),
                       ),
                     ],
                   ),
                 ),
-                Icon(Icons.edit_outlined, size: 16, color: muted),
+                if (band != null)
+                  Positioned(
+                    bottom: 2,
+                    left: 6,
+                    right: 6,
+                    child: _segmentMark(band),
+                  ),
               ],
             ),
           ),
@@ -198,143 +413,142 @@ class _AppMonthReviewState extends State<AppMonthReview> {
     );
   }
 
-  Widget _weekHeader(ThemeData theme, Color muted) {
-    const labels = ['一', '二', '三', '四', '五', '六', '日'];
-    return Row(
-      children: [
-        for (final label in labels)
-          Expanded(
-            child: Center(
-              child: Text(
-                label,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  fontSize: 11,
-                  color: muted,
-                ),
-              ),
-            ),
-          ),
-      ],
-    );
-  }
+  Widget _planMark(ThemeData theme) => Icon(
+    Icons.short_text,
+    size: 11,
+    color: theme.colorScheme.onSurfaceVariant,
+  );
 
-  /// 一周一行；周一起头。空格子用 SizedBox 占位，保证列宽一致。
-  List<Widget> _weeks({
-    required ThemeData theme,
-    required IndexMonth data,
-    required DateTime today,
-    required Color muted,
-    required List<Color> bands,
-  }) {
-    final first = DateTime(_month.year, _month.month);
-    final days = DateTime(_month.year, _month.month + 1, 0).day;
-    final leading = first.weekday - 1; // 周一 = 0
-    final cells = <Widget>[];
-    for (var i = 0; i < leading; i++) {
-      cells.add(const Expanded(child: SizedBox(height: 46)));
-    }
-    for (var day = 1; day <= days; day++) {
-      final date = DateTime(_month.year, _month.month, day);
-      cells.add(Expanded(
-        child: _dayCell(
-          theme: theme,
-          date: date,
-          today: today,
-          data: data,
-          muted: muted,
-          bands: bands,
+  Widget _noteMark(ThemeData theme) =>
+      Icon(Icons.circle, size: 5, color: AppColors.accent);
+
+  Widget _completedMark(ThemeData theme) =>
+      Icon(Icons.check, size: 11, color: theme.colorScheme.onSurfaceVariant);
+
+  Widget _segmentMark(Color color) => Container(
+    width: 12,
+    height: 3,
+    decoration: BoxDecoration(
+      color: color,
+      borderRadius: BorderRadius.circular(2),
+    ),
+  );
+
+  Widget _legend(ThemeData theme, Widget mark, String label) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      SizedBox(width: 14, child: Center(child: mark)),
+      const SizedBox(width: 3),
+      Text(
+        label,
+        style: theme.textTheme.labelSmall?.copyWith(
+          color: AppSurface.muted(theme),
         ),
-      ));
-    }
-    while (cells.length % 7 != 0) {
-      cells.add(const Expanded(child: SizedBox(height: 46)));
-    }
+      ),
+    ],
+  );
 
-    final rows = <Widget>[];
-    for (var i = 0; i < cells.length; i += 7) {
-      rows.add(Row(children: cells.sublist(i, i + 7)));
-    }
-    return rows;
-  }
-
-  Widget _dayCell({
-    required ThemeData theme,
-    required DateTime date,
-    required DateTime today,
-    required IndexMonth data,
-    required Color muted,
-    required List<Color> bands,
+  Widget _dailyReview(
+    BuildContext context, {
+    required DateTime day,
+    required DateTime now,
+    required List<PlanEntry> plan,
+    required Color? band,
   }) {
-    final isToday = date.year == today.year &&
-        date.month == today.month &&
-        date.day == today.day;
-    final future = date.isAfter(today);
-    final enabled = data.hasContent && !future;
-    final numberColor = data.hasContent && !future
-        ? theme.colorScheme.onSurface
-        : muted.withValues(alpha: 0.35);
-    final bandIndex = data.segmentBands[date.day];
-    final band = bandIndex == null ? null : bands[bandIndex % bands.length];
-    final hasDot = data.noteDots.contains(date.day);
-
-    return InkWell(
-      key: ValueKey('index-day-${date.year}-${date.month}-${date.day}'),
-      borderRadius: BorderRadius.circular(8),
-      onTap: enabled ? () => widget.onPickDay(date) : null,
-      child: SizedBox(
-        height: 46,
-        child: Stack(
+    final theme = Theme.of(context);
+    final controller = widget.controller;
+    final detail = buildDayDetail(
+      book: controller.logBook,
+      tasks: controller.tasks,
+      day: day,
+      now: now,
+      todayView: controller.todayView,
+    );
+    final hasRecord = detail.note.isNotEmpty || detail.segments.isNotEmpty;
+    final canLocate = hasRecord || detail.completed.isNotEmpty;
+    return _card(
+      theme,
+      Padding(
+        padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Align(
-              alignment: Alignment.topCenter,
-              child: Container(
-                margin: const EdgeInsets.only(top: 4),
-                width: 28,
-                height: 28,
-                decoration: isToday
-                    ? BoxDecoration(
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: AppColors.accent.withValues(alpha: 0.55),
-                        ),
-                      )
-                    : null,
-                alignment: Alignment.center,
-                child: Text(
-                  '${date.day}',
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    fontSize: 13,
-                    color: numberColor,
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              children: [
+                Text(
+                  dayTitle(day, now: now),
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
-              ),
+                if (canLocate)
+                  TextButton(
+                    onPressed: () => widget.onLocateInHome(day),
+                    child: const Text('在首页定位'),
+                  ),
+              ],
             ),
-            if (hasDot)
-              Positioned(
-                top: 32,
-                left: 0,
-                right: 0,
-                child: Center(
-                  child: Container(
-                    width: 4,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: AppColors.accent,
-                      shape: BoxShape.circle,
+            if (plan.isNotEmpty)
+              _section(theme, '每日编排', [
+                for (final entry in plan)
+                  _entry(theme, entry.timeText ?? '—', entry.title),
+              ]),
+            if (hasRecord)
+              _section(theme, '每日记录', [
+                if (detail.note.isNotEmpty) _entry(theme, '日签', detail.note),
+                for (final segment in detail.segments)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        border: Border(
+                          left: BorderSide(
+                            color: band ?? AppSurface.edge(theme),
+                            width: 3,
+                          ),
+                        ),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.only(left: 9),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              segmentRange(segment),
+                              style: theme.textTheme.labelMedium?.copyWith(
+                                color: AppSurface.muted(theme),
+                              ),
+                            ),
+                            if (segment.text.trim().isNotEmpty)
+                              Text(
+                                segment.text.trim(),
+                                style: theme.textTheme.bodyMedium,
+                              ),
+                          ],
+                        ),
+                      ),
                     ),
                   ),
-                ),
-              ),
-            if (band != null)
-              Positioned(
-                left: 6,
-                right: 6,
-                bottom: 4,
-                child: Container(
-                  height: 3,
-                  decoration: BoxDecoration(
-                    color: band,
-                    borderRadius: BorderRadius.circular(2),
+              ]),
+            if (detail.completed.isNotEmpty)
+              _section(theme, '完成的事', [
+                for (final task in detail.completed)
+                  _entry(
+                    theme,
+                    fmtClock(context, task.completedAt!),
+                    task.title,
+                  ),
+              ]),
+            if (!canLocate && plan.isEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(
+                  '这一天还没有编排、记录或完成事项',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: AppSurface.muted(theme),
                   ),
                 ),
               ),
@@ -343,22 +557,60 @@ class _AppMonthReviewState extends State<AppMonthReview> {
       ),
     );
   }
+
+  Widget _section(ThemeData theme, String title, List<Widget> children) =>
+      Padding(
+        padding: const EdgeInsets.only(top: 10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              title,
+              style: theme.textTheme.titleSmall?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            ...children,
+          ],
+        ),
+      );
+
+  Widget _entry(ThemeData theme, String label, String value) => Padding(
+    padding: const EdgeInsets.only(top: 6),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ConstrainedBox(
+          constraints: const BoxConstraints(minWidth: 46),
+          child: Text(
+            label,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: AppSurface.muted(theme),
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(child: Text(value, style: theme.textTheme.bodyMedium)),
+      ],
+    ),
+  );
 }
 
 /// 写月记的框：一句话，空着保存等于删掉这个月那条。
-class _GoalDialog extends StatefulWidget {
+class _MonthNoteDialog extends StatefulWidget {
   final String title;
   final String initial;
 
-  const _GoalDialog({required this.title, required this.initial});
+  const _MonthNoteDialog({required this.title, required this.initial});
 
   @override
-  State<_GoalDialog> createState() => _GoalDialogState();
+  State<_MonthNoteDialog> createState() => _MonthNoteDialogState();
 }
 
-class _GoalDialogState extends State<_GoalDialog> {
-  late final TextEditingController _ctrl =
-      TextEditingController(text: widget.initial);
+class _MonthNoteDialogState extends State<_MonthNoteDialog> {
+  late final TextEditingController _ctrl = TextEditingController(
+    text: widget.initial,
+  );
 
   @override
   void dispose() {

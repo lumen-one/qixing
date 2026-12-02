@@ -309,9 +309,9 @@ void main() {
     expect(todayDetail.unfinished.single.id, 'c');
   });
 
-  test('月度回顾：段外日签打点、段覆盖的日子画带；未来日与未来段都不显示', () {
+  test('月度回顾：段内外日签都打点，未来日期不计入', () {
     final b = book(
-      segments: [segment(11, 20, 11, 25)],
+      segments: [segment(11, 20, 11, 25), segment(11, 30, 12, 2)],
       notes: [note(11, 18, '段外'), note(11, 22, '段内'), note(11, 30, '未来')],
     );
     final nov = buildIndexMonth(
@@ -320,12 +320,11 @@ void main() {
       month: DateTime(2026, 11),
       now: now,
     );
-    expect(nov.noteDays, 1);
-    expect(nov.noteDots, {18});
+    expect(nov.noteDays, 2);
+    expect(nov.noteDots, {18, 22});
     expect(nov.segmentBands.keys, containsAll([20, 21, 22, 23, 24, 25]));
     expect(nov.segmentBands.keys, isNot(contains(30)));
     expect(nov.segmentCount, 1);
-    expect(nov.hasContent, isTrue);
 
     final dec = buildIndexMonth(
       book: b,
@@ -333,21 +332,20 @@ void main() {
       month: DateTime(2026, 12),
       now: now,
     );
-    expect(dec.hasContent, isFalse);
+    expect(dec.segmentBands, isEmpty);
     expect(dec.noteDays, 0);
   });
 
   test('月度回顾：完成件数按那个月算，段数按覆盖到这个月的段去重', () {
-    final b = book(
-      segments: [segment(10, 28, 11, 2), segment(11, 10, 11, 12)],
-    );
+    final b = book(segments: [segment(10, 28, 11, 2), segment(11, 10, 11, 12)]);
     final nov = buildIndexMonth(
       book: b,
-      tasks: [done(11, 1), done(11, 20), done(10, 20)],
+      tasks: [done(11, 1), done(11, 20), done(10, 20), done(11, 30)],
       month: DateTime(2026, 11),
       now: now,
     );
     expect(nov.completedCount, 2);
+    expect(nov.completedByDay, {1: 1, 20: 1});
     expect(nov.segmentCount, 2, reason: '跨月那段也算覆盖到这个月');
 
     final oct = buildIndexMonth(
@@ -360,7 +358,7 @@ void main() {
     expect(oct.segmentCount, 1);
   });
 
-  test('月度回顾：今天不进段，今天的日签仍然打点', () {
+  test('月度回顾：今天同时标记日签和记录段', () {
     final b = book(
       segments: [segment(11, 26, 12, 2)],
       notes: [note(11, 28, '今天')],

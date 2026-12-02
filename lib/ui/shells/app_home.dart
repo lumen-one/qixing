@@ -22,7 +22,7 @@ import '../app_format.dart';
 class AppHome extends StatefulWidget {
   final AppController controller;
 
-  /// 月度回顾点某天后的"滚到那天"请求；首页消费一次就清空。
+  /// 月度回顾「在首页定位」发出的请求；首页消费一次就清空。
   final ValueNotifier<DateTime?> scrollRequest;
 
   final ValueChanged<DateTime> onOpenDetail;

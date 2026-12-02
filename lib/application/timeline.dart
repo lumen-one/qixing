@@ -15,7 +15,7 @@ import 'today_view.dart';
 /// - **段里的日签与完成件都归段管**：段内那天的字与完成的件都进段卡的行，不出日行；
 /// - **日行只给段外有内容的天**：有段外日签，或当天有完成件；两者都没有就跳过；今天不出日行；
 /// - **往月靠 [TimelineMonthDivider]**：出现条件是那个月有日行、有段卡、或写了目标；
-/// - 未来数据（未来日签、未来开始的段）不进食间流，也不进月度回顾。
+/// - 未来数据（未来日签、未来开始的段）不进时间流，也不进月度回顾。
 
 /// 一条时间流条目。UI 只按运行时类型渲染，不再算顺序。
 sealed class TimelineItem {
@@ -472,33 +472,25 @@ DayDetail buildDayDetail({
   );
 }
 
-/// 月度回顾的一个月：目标、三个数字、每天的小点（段外日签）与色带（记录段）。
+/// 月度回顾的日签、记录段与完成件，按日号索引。
 class IndexMonth {
-  final DateTime month;
-
-  /// 这个月**段外**有日签的天数（含今天；与首页同一个口径）。
-  final int noteDays;
-
-  /// 有段外日签的日号（1–31）；月历画小实心点。
+  /// 有日签的日号（1–31），包括记录段内的日签。
   final Set<int> noteDots;
 
   /// 被记录段覆盖的日号 → 该段在全册段序里的下标（取色用）。
   final Map<int, int> segmentBands;
 
-  /// 这个月完成了几件。
-  final int completedCount;
-
-  /// 整月有没有可点的内容（段外日签或记录段）。没有 = 灰着、点不动。
-  final bool hasContent;
+  /// 日号 → 当天完成的件数。
+  final Map<int, int> completedByDay;
 
   const IndexMonth({
-    required this.month,
-    required this.noteDays,
     required this.noteDots,
     required this.segmentBands,
-    required this.completedCount,
-    required this.hasContent,
+    required this.completedByDay,
   });
+
+  int get noteDays => noteDots.length;
+  int get completedCount => completedByDay.values.fold(0, (a, b) => a + b);
 
   /// 覆盖到这个月的段数（同一个月里可能有好几段，取去重后的下标数）。
   int get segmentCount => segmentBands.values.toSet().length;
@@ -512,52 +504,32 @@ IndexMonth buildIndexMonth({
   required DateTime now,
 }) {
   final today = dayOf(now);
-  final first = DateTime(month.year, month.month);
   final daysInMonth = DateTime(month.year, month.month + 1, 0).day;
   final segments = book.segmentsInOrder;
-  final placed = <int, LogSegment>{
-    for (var i = 0; i < segments.length; i++)
-      if (!segments[i].start.isAfter(today)) i: segments[i],
-  };
-
   final dots = <int>{};
-  var noteDays = 0;
+  final bands = <int, int>{};
   for (var day = 1; day <= daysInMonth; day++) {
     final date = DateTime(month.year, month.month, day);
-    if (date.isAfter(today)) continue;
-    // 今天永远不进段：与 buildTimeline 一致，今天的日签算段外。
-    final inSegment = !isSameDay(date, today) &&
-        placed.values.any((s) => s.covers(date));
-    final note = book.noteOf(date);
-    if (note != null && note.text.isNotEmpty && !inSegment) {
-      dots.add(day);
-      noteDays++;
-    }
+    if (date.isAfter(today)) break;
+    if (book.noteOf(date)?.text.isNotEmpty ?? false) dots.add(day);
+    final segment = segments.indexWhere((segment) => segment.covers(date));
+    if (segment >= 0) bands[day] = segment;
   }
 
-  final bands = <int, int>{};
-  for (final entry in placed.entries) {
-    final segment = entry.value;
-    for (var day = 1; day <= daysInMonth; day++) {
-      final date = DateTime(month.year, month.month, day);
-      if (date.isAfter(today)) continue;
-      if (segment.covers(date)) bands[day] = entry.key;
-    }
-  }
-
-  var completedCount = 0;
+  final completed = <int, int>{};
   for (final task in tasks) {
     final at = task.completedAt;
     if (!task.isCompleted || at == null) continue;
-    if (at.year == month.year && at.month == month.month) completedCount++;
+    if (at.year == month.year &&
+        at.month == month.month &&
+        !dayOf(at).isAfter(today)) {
+      completed.update(at.day, (count) => count + 1, ifAbsent: () => 1);
+    }
   }
 
   return IndexMonth(
-    month: first,
-    noteDays: noteDays,
     noteDots: Set.unmodifiable(dots),
     segmentBands: Map.unmodifiable(bands),
-    completedCount: completedCount,
-    hasContent: dots.isNotEmpty || bands.isNotEmpty,
+    completedByDay: Map.unmodifiable(completed),
   );
 }

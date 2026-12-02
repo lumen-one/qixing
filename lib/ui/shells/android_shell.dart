@@ -38,7 +38,7 @@ class _AndroidShellState extends State<AndroidShell>
   DateTime? _detailDay;
   DateTime? _indexMonth;
 
-  /// 首页的"滚到某天"请求：月度回顾点某天后由壳写入，首页消费一次就清。
+  /// 「在首页定位」发出滚动请求，首页消费一次就清。
   final ValueNotifier<DateTime?> _homeScroll = ValueNotifier<DateTime?>(null);
 
   int _seenSettingsRequest = 0;
@@ -145,8 +145,7 @@ class _AndroidShellState extends State<AndroidShell>
     });
   }
 
-  /// 月度回顾点某天：回首页并滚到那天（首页自己展开段 / 找最近一条）。
-  void _onPickDay(DateTime day) {
+  void _locateInHome(DateTime day) {
     _unfocus();
     setState(() => _screen = _AppScreen.home);
     _homeScroll.value = day;
@@ -182,7 +181,7 @@ class _AndroidShellState extends State<AndroidShell>
         );
       case _AppScreen.review:
         return AppBar(
-          title: const Text('回顾'),
+          title: const Text('月度回顾'),
           automaticallyImplyLeading: false,
           leading: IconButton(
             tooltip: '返回',
@@ -233,7 +232,7 @@ class _AndroidShellState extends State<AndroidShell>
         return AppMonthReview(
           controller: _c,
           initialMonth: _indexMonth ?? DateTime.now(),
-          onPickDay: _onPickDay,
+          onLocateInHome: _locateInHome,
         );
       case _AppScreen.settings:
         return ColoredBox(

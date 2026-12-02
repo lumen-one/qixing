@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qixing/application/logbook_service.dart';
+import 'package:qixing/application/plan_service.dart';
 import 'package:qixing/application/task_service.dart';
+import 'package:qixing/domain/plan.dart';
 import 'package:qixing/domain/task.dart';
 import 'package:qixing/domain/time_context.dart';
 import 'package:qixing/repository/memory_logbook_repository.dart';
+import 'package:qixing/repository/memory_plan_repository.dart';
 import 'package:qixing/repository/memory_task_repository.dart';
 import 'package:qixing/scheduler/slack_scheduler.dart';
 import 'package:qixing/ui/app_controller.dart';
@@ -26,6 +29,7 @@ void main() {
       ),
       taskDir: 'ignored',
       logBookService: LogBookService(repo: MemoryLogBookRepository()),
+      planService: PlanService(repo: MemoryPlanRepository()),
     );
     await controller.logBookService!.load();
     return controller;
@@ -266,24 +270,26 @@ void main() {
     expect(opened, month);
   });
 
-  testWidgets('月度回顾：目标可写、数字三件套在、点某天回传', (tester) async {
+  testWidgets('月度回顾：保存月记，选日留在回顾页，首页定位单独触发', (tester) async {
     final controller = await make();
     final now = DateTime.now();
     final month = DateTime(now.year, now.month);
     await controller.setDailyNote(dayThisMonth(), '有一句');
     DateTime? picked;
-    await tester.pumpWidget(testApp(
-      home: Scaffold(
-        body: AppMonthReview(
-          controller: controller,
-          initialMonth: month,
-          onPickDay: (d) => picked = d,
+    await tester.pumpWidget(
+      testApp(
+        home: Scaffold(
+          body: AppMonthReview(
+            controller: controller,
+            initialMonth: month,
+            onLocateInHome: (d) => picked = d,
+          ),
         ),
       ),
-    ));
+    );
     await tester.pumpAndSettle();
 
-    expect(find.text('完成 0 件 · 记录 0 段 · 日签 1 天'), findsOneWidget);
+    expect(find.text('日签 1 天'), findsOneWidget);
 
     await tester.tap(find.text('写一句月记'));
     await tester.pumpAndSettle();
@@ -291,8 +297,10 @@ void main() {
     await tester.tap(find.text('保存'));
     await tester.pumpAndSettle();
 
-    expect(controller.logBook.monthNoteOf(month.year, month.month)?.text,
-        '这个月要做的事');
+    expect(
+      controller.logBook.monthNoteOf(month.year, month.month)?.text,
+      '这个月要做的事',
+    );
     expect(find.text('这个月要做的事'), findsOneWidget);
 
     final y = dayThisMonth();
@@ -300,22 +308,73 @@ void main() {
       find.byKey(ValueKey('index-day-${y.year}-${y.month}-${y.day}')),
     );
     await tester.pumpAndSettle();
+    expect(picked, isNull);
+    expect(find.text('有一句'), findsOneWidget);
+    await tester.ensureVisible(find.text('在首页定位'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('在首页定位'));
+    await tester.pumpAndSettle();
     expect(picked, y);
   });
 
-  testWidgets('月度回顾：空月整月点不动', (tester) async {
+  testWidgets('月度回顾：编排可单独回看，切换日期更新编排和记录', (tester) async {
+    final controller = await make();
+    final now = DateTime.now();
+    final month = DateTime(now.year, now.month - 1);
+    final recordDay = DateTime(month.year, month.month, 3);
+    final planDay = DateTime(month.year, month.month, 4);
+    await controller.setDailyNote(recordDay, '记录这一天');
+    await controller.setPlanEntries(planDay, const [
+      PlanEntry(title: '有时刻的编排', minutesOfDay: 510),
+      PlanEntry(title: '无时刻的编排'),
+    ]);
+    await tester.pumpWidget(
+      testApp(
+        home: Scaffold(
+          body: AppMonthReview(
+            controller: controller,
+            initialMonth: month,
+            onLocateInHome: (_) {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('编排 1 天'), findsOneWidget);
+    expect(find.text('08:30'), findsOneWidget);
+    expect(find.text('有时刻的编排'), findsOneWidget);
+    expect(find.text('无时刻的编排'), findsOneWidget);
+    expect(find.text('在首页定位'), findsNothing);
+
+    await tester.tap(
+      find.byKey(ValueKey('index-day-${month.year}-${month.month}-3')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('有时刻的编排'), findsNothing);
+    expect(find.text('每日记录'), findsOneWidget);
+    expect(find.text('记录这一天'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('index-next')));
+    await tester.pumpAndSettle();
+    expect(find.text('记录这一天'), findsNothing);
+    expect(find.text('这一天还没有编排、记录或完成事项'), findsOneWidget);
+  });
+
+  testWidgets('月度回顾：未来日期不可选', (tester) async {
     final controller = await make();
     final now = DateTime.now();
     DateTime? picked;
-    await tester.pumpWidget(testApp(
-      home: Scaffold(
-        body: AppMonthReview(
-          controller: controller,
-          initialMonth: DateTime(now.year, now.month + 1),
-          onPickDay: (d) => picked = d,
+    await tester.pumpWidget(
+      testApp(
+        home: Scaffold(
+          body: AppMonthReview(
+            controller: controller,
+            initialMonth: DateTime(now.year, now.month + 1),
+            onLocateInHome: (d) => picked = d,
+          ),
         ),
       ),
-    ));
+    );
     await tester.pumpAndSettle();
 
     final next = DateTime(now.year, now.month + 1);
@@ -324,6 +383,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(picked, isNull);
+    expect(find.text('这个月还没开始'), findsOneWidget);
   });
 
   testWidgets('滚到某天：直接把那条滚进视野', (tester) async {
@@ -425,7 +485,7 @@ void main() {
     expect(find.text('启行'), findsOneWidget);
   });
 
-  testWidgets('壳：本月卡进月度回顾，点某天回首页', (tester) async {
+  testWidgets('壳：本月卡进月度回顾，定位按钮回首页', (tester) async {
     final controller = await make();
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
@@ -433,17 +493,26 @@ void main() {
     await controller.setDailyNote(today, '今天一句');
     await tester.binding.setSurfaceSize(const Size(400, 800));
     addTearDown(() => tester.binding.setSurfaceSize(null));
-    await tester.pumpWidget(testApp(home: AndroidShell(controller: controller)));
+    await tester.pumpWidget(
+      testApp(home: AndroidShell(controller: controller)),
+    );
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('本月那句'));
     await tester.pumpAndSettle();
-    expect(find.text('回顾'), findsOneWidget);
-    expect(find.text('完成 0 件 · 记录 0 段 · 日签 1 天'), findsOneWidget);
+    expect(find.text('月度回顾'), findsOneWidget);
+    expect(find.text('日签 1 天'), findsOneWidget);
 
     await tester.tap(
-      find.byKey(ValueKey('index-day-${today.year}-${today.month}-${today.day}')),
+      find.byKey(
+        ValueKey('index-day-${today.year}-${today.month}-${today.day}'),
+      ),
     );
+    await tester.pumpAndSettle();
+    expect(find.text('每日记录'), findsOneWidget);
+    await tester.ensureVisible(find.text('在首页定位'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('在首页定位'));
     await tester.pumpAndSettle();
     expect(find.text('启行'), findsOneWidget);
   });
