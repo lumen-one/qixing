@@ -6,11 +6,11 @@
 
     git config --local core.hooksPath .githooks
 
-Git 在提交或合并更新分支后检查文档改动，有改动时才调用 Pi。报告显示在提交输出中，提交者核实证据并修正成立的问题。评审意见和调用失败都保留本次提交。要停用本仓库的钩子，运行 git config --local --unset core.hooksPath。
+评审报告显示在 Git 命令输出中。报告和调用失败均不回滚提交或合并。要停用本仓库的钩子，运行 git config --local --unset core.hooksPath。
 
 ## 评审范围
 
-普通提交与第一父提交相比，自动合并与合并前的分支相比。Pi 收到 README.md、AGENTS.md 和 docs/ 下 Markdown 的差异、两份 AGENTS.md，以及和改动文档互相引用的部分正文。自动补充最多 6 份相关文档，每份最多 8,000 字符。外部研读资料目录 docs/references/ 不参与自动评审。Pi 关闭工具、会话保存和额外推理。
+普通提交与第一父提交相比，Git 自动合并比较合并前后的分支内容。Pi 收到 README.md、AGENTS.md 和 docs/ 下 Markdown 的差异，以及两份 AGENTS.md。相关文档由指向改动文档或从改动文档出发的 Markdown 链接选出。自动补充最多 6 份相关文档，每份最多 8,000 字符。外部研读资料目录 docs/references/ 不参与自动评审。Pi 关闭工具、会话保存和额外推理。
 
 ## 配置与重跑
 
