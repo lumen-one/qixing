@@ -108,7 +108,7 @@ $($diff -join [char]10)
     $piArgs = @(
         '--print', '--no-session', '--no-tools', '--no-extensions', '--no-skills',
         '--no-prompt-templates', '--no-context-files', '--no-themes', '--no-approve',
-        '--offline'
+        '--offline', '--thinking', 'off'
     )
     if ($Model) {
         $piArgs += @('--model', $Model)
