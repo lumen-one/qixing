@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show ScrollCacheExtent;
@@ -16,7 +17,7 @@ import 'branch_panel.dart';
 /// **只排不做**：条目不是任务，完成 / 逾期 / 提醒都在今日清单里。这一页只有一条
 /// 时间轴——左侧时刻、右侧标题、中间一条竖线。
 ///
-/// 三天窗口：昨天只读、今天明天可排，打开落在今天。改时刻或新增一条时，应用会把这
+/// 三天窗口打开落在今天，也可以用昨天的编排开始排今天。改时刻或新增一条时，应用会把这
 /// 一天按时刻归位（`PlanService` 里做）；拖动落位后把被拖那条的时刻对齐到邻居
 /// （[alignPlanEntryTime]），所以它走的也是同一条规则。
 class PlanOverlay extends StatefulWidget {
@@ -50,6 +51,23 @@ class _PlanOverlayState extends State<PlanOverlay> {
   late final PageController _pages = PageController(initialPage: _todayIndex);
 
   int _index = _todayIndex;
+  DateTime? _editingYesterdayFor;
+  bool _copiedYesterday = false;
+  bool _savingYesterday = false;
+
+  bool get _editingYesterday => _editingYesterdayFor == _anchor;
+
+  void _leaveYesterdayEdit() {
+    _editingYesterdayFor = null;
+    _copiedYesterday = false;
+  }
+
+  void _onPageChanged(int index) {
+    setState(() {
+      _index = index;
+      if (index != 0) _leaveYesterdayEdit();
+    });
+  }
 
   DateTime get _anchor => planDay(widget.day ?? DateTime.now());
 
@@ -58,6 +76,9 @@ class _PlanOverlayState extends State<PlanOverlay> {
   /// 第 [i] 页是哪一天（0 = 昨天 / 1 = 今天 / 2 = 明天）。
   DateTime _dayAt(int i) =>
       DateTime(_anchor.year, _anchor.month, _anchor.day + i - 1);
+
+  DateTime _entryDayAt(int i) =>
+      i == 0 && _editingYesterday && _copiedYesterday ? _anchor : _dayAt(i);
 
   @override
   void dispose() {
@@ -72,7 +93,7 @@ class _PlanOverlayState extends State<PlanOverlay> {
     final branch = widget.controller.arrangeView == ArrangeView.branch;
     final count = branch
         ? widget.controller.branches.length
-        : widget.controller.planEntriesFor(_dayAt(_index)).length;
+        : widget.controller.planEntriesFor(_entryDayAt(_index)).length;
     return Material(
       color: theme.scaffoldBackgroundColor,
       child: Column(
@@ -93,15 +114,22 @@ class _PlanOverlayState extends State<PlanOverlay> {
                     ? BranchBoard(controller: widget.controller)
                     : PageView(
                         controller: _pages,
-                        onPageChanged: (i) => setState(() => _index = i),
+                        onPageChanged: _onPageChanged,
                         children: [
                           for (var i = 0; i < 3; i++)
                             _DayTimeline(
-                              key: ValueKey(planDayKey(_dayAt(i))),
+                              key: ValueKey(
+                                (_dayAt(i), i == 0 && _editingYesterday),
+                              ),
                               controller: widget.controller,
                               day: _dayAt(i),
                               now: _now,
-                              readOnly: i == 0,
+                              readOnly: i == 0 && !_editingYesterday,
+                              entryDay: _entryDayAt(i),
+                              saveCopy:
+                                  i == 0 && _editingYesterday && !_copiedYesterday
+                                      ? _saveYesterdayCopy
+                                      : null,
                             ),
                         ],
                       ),
@@ -136,8 +164,6 @@ class _PlanOverlayState extends State<PlanOverlay> {
 
   Widget _header(ThemeData theme, int count, {required bool branch}) {
     final hint = theme.colorScheme.onSurfaceVariant;
-    // 昨天只读是编排视图的事；支线不分天，没有"锁"这一说。
-    final readOnly = !branch && _index == 0;
     return Padding(
       padding: const EdgeInsets.fromLTRB(2, 4, 12, 0),
       child: Column(
@@ -155,10 +181,6 @@ class _PlanOverlayState extends State<PlanOverlay> {
               const SizedBox(width: 8),
               _viewTab(theme, ArrangeView.branch, '支线'),
               const Spacer(),
-              if (readOnly) ...[
-                Icon(Icons.lock_outline, size: 14, color: hint),
-                const SizedBox(width: 4),
-              ],
               if (count > 0)
                 Text(
                   branch ? '$count 条线' : '$count 项',
@@ -167,6 +189,21 @@ class _PlanOverlayState extends State<PlanOverlay> {
               // 每日循环只在今天页摆：昨天是记录，明天是"已经落下的那一份"，开关
               // 都只对"今天这一天的视角"有意义（panels/plan.md『每日循环』）。
               if (!branch && _index == _todayIndex) _repeatButton(theme),
+              if (!branch && _index == 0)
+                TextButton(
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(0, 36),
+                    padding: const EdgeInsets.only(left: 8),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  onPressed: _editingYesterday
+                      ? () => _goTo(_todayIndex)
+                      : () => setState(() {
+                            _leaveYesterdayEdit();
+                            _editingYesterdayFor = _anchor;
+                          }),
+                  child: Text(_editingYesterday ? '回今天' : '编辑'),
+                ),
             ],
           ),
           if (!branch)
@@ -183,7 +220,6 @@ class _PlanOverlayState extends State<PlanOverlay> {
   /// 今天页页头那颗循环箭头（panels/plan.md『每日循环』）。
   ///
   /// 关闭时点一下直接把今天这份固定成模板；已开启时点开那张小面板，改模板或关掉。
-  /// 和昨天页那枚只读小锁分开：那颗是"这一天不能改"，这颗是"每天照这份来"。
   Widget _repeatButton(ThemeData theme) {
     final on = widget.controller.planRepeatEnabled;
     return IconButton(
@@ -209,7 +245,10 @@ class _PlanOverlayState extends State<PlanOverlay> {
     final selected = widget.controller.arrangeView == value;
     final accent = AppColors.accent;
     return InkWell(
-      onTap: () => widget.controller.showArrangeView(value),
+      onTap: () {
+        if (value == ArrangeView.branch) _leaveYesterdayEdit();
+        widget.controller.showArrangeView(value);
+      },
       borderRadius: BorderRadius.circular(6),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 7),
@@ -277,6 +316,63 @@ class _PlanOverlayState extends State<PlanOverlay> {
   static String _relativeLabel(int i) =>
       const ['昨天', '今天', '明天'][i.clamp(0, 2)];
 
+  Future<bool> _saveYesterdayCopy(
+    List<PlanEntry> before,
+    List<PlanEntry> next,
+  ) async {
+    final today = _editingYesterdayFor;
+    if (today == null || today != _anchor || _savingYesterday) return false;
+
+    final controller = widget.controller;
+    List<(String, int?)> contents(List<PlanEntry> entries) => [
+          for (final entry in entries) (entry.title, entry.minutesOfDay),
+        ];
+    if (listEquals(contents(before), contents(next))) {
+      return false;
+    }
+
+    _savingYesterday = true;
+    try {
+      if (controller.planEntriesFor(today).isNotEmpty) {
+        final confirmed = await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: const Text('替换今天的编排？'),
+            content: const Text('将修改后的整份编排存到今天。昨天的原记录会保留。'),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('取消'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text('替换'),
+              ),
+            ],
+          ),
+        );
+        if (confirmed != true ||
+            !mounted ||
+            _editingYesterdayFor != today ||
+            !_editingYesterday) {
+          return false;
+        }
+      }
+      // 删除副本的最后一条也是今天的安排，循环不能把它补回来。
+      await controller.setPlanEntries(
+        today,
+        next,
+        keepEmptyWhenRepeating: true,
+      );
+      if (mounted && _editingYesterdayFor == today && _editingYesterday) {
+        setState(() => _copiedYesterday = true);
+      }
+      return true;
+    } finally {
+      _savingYesterday = false;
+    }
+  }
+
   // ---- 每日循环 ----
 
   Future<void> _enableRepeat() async {
@@ -317,7 +413,7 @@ class _PlanOverlayState extends State<PlanOverlay> {
   }
 }
 
-/// 一天的编排（时间轴本体）。昨天那一页只读：照常渲染，不加、不拖、不改。
+/// 一天的编排。昨天进入编辑态后，先以昨天为底稿，再接着编辑今天。
 class _DayTimeline extends StatefulWidget {
   final AppController controller;
 
@@ -326,8 +422,14 @@ class _DayTimeline extends StatefulWidget {
   /// 判定"现在"的时刻。
   final DateTime now;
 
-  /// 只读 = 昨天：没有添加行、不可拖动、点条目不开编辑面板。
   final bool readOnly;
+
+  /// 时间轴显示的日期与读写的日期在沿用昨天的编排后分开。
+  final DateTime entryDay;
+
+  /// 首次编辑昨天时提交整份副本，之后走当天的常规编辑命令。
+  final Future<bool> Function(List<PlanEntry> before, List<PlanEntry> next)?
+      saveCopy;
 
   const _DayTimeline({
     super.key,
@@ -335,6 +437,8 @@ class _DayTimeline extends StatefulWidget {
     required this.day,
     required this.now,
     required this.readOnly,
+    required this.entryDay,
+    this.saveCopy,
   });
 
   @override
@@ -371,7 +475,7 @@ class _DayTimelineState extends State<_DayTimeline> {
   List<PlanEntry>? _dragged;
 
   List<PlanEntry> get _entries =>
-      _dragged ?? widget.controller.planEntriesFor(widget.day);
+      _dragged ?? widget.controller.planEntriesFor(widget.entryDay);
 
   bool get _isToday {
     final now = widget.now;
@@ -633,23 +737,19 @@ class _DayTimelineState extends State<_DayTimeline> {
       ],
     );
 
-    // 昨天只读：整行就是一块字，点了什么也不发生。
+    // 浏览昨天的原记录时，行只展示内容。
     if (widget.readOnly) return row;
     return InkWell(onTap: () => _edit(entries, index), child: row);
   }
 
   Widget _emptyHint(ThemeData theme) {
     final hint = theme.colorScheme.onSurfaceVariant;
-    final title = widget.readOnly
-        ? '昨天没有编排'
-        : _isToday
-            ? '今天还没有编排'
-            : '明天还没有编排';
-    final sub = widget.readOnly
-        ? '那天没排，也就没留下什么'
-        : _isToday
-            ? '把今天要做的事按时刻排一条'
-            : '提前把明天排出来';
+    final relativeDay = widget.entryDay.compareTo(planDay(widget.now));
+    final (title, sub) = switch (relativeDay) {
+      < 0 => ('昨天没有编排', '那天没排，也就没留下什么'),
+      0 => ('今天还没有编排', '把今天要做的事按时刻排一条'),
+      _ => ('明天还没有编排', '提前把明天排出来'),
+    };
     return Padding(
       padding: const EdgeInsets.fromLTRB(6, 48, 6, 10),
       child: Column(
@@ -863,23 +963,12 @@ class _DayTimelineState extends State<_DayTimeline> {
   }
 
   /// 点一条候选 = 直接落一条编排（时刻用当前默认），可以连点连排。
-  Future<void> _pickCandidate(String title) async {
-    await widget.controller.addPlanEntry(
-      widget.day,
-      PlanEntry(title: title, minutesOfDay: _draftMinutes),
-    );
-    if (!mounted) return;
-    setState(() {
-      _draft.clear();
-      _draftMinutes = _suggestedMinutes();
-    });
-    _draftFocus.requestFocus();
-  }
+  Future<void> _pickCandidate(String title) => _add(title);
 
   void _startAdding() {
     setState(() {
       _adding = true;
-      _draftMinutes = _suggestedMinutes();
+      _draftMinutes = _suggestedMinutes(_entries);
     });
     // 输入框这一帧才挂上，焦点放到下一帧。
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -901,23 +990,33 @@ class _DayTimelineState extends State<_DayTimeline> {
       _cancelAdding();
       return;
     }
-    await widget.controller.addPlanEntry(
-      widget.day,
-      PlanEntry(title: title, minutesOfDay: _draftMinutes),
-    );
-    if (!mounted) return;
+    await _add(title);
+  }
+
+  Future<void> _add(String title) async {
+    final entry = PlanEntry(title: title, minutesOfDay: _draftMinutes);
+    final saveCopy = widget.saveCopy;
+    final List<PlanEntry> saved;
+    if (saveCopy == null) {
+      await widget.controller.addPlanEntry(widget.entryDay, entry);
+      if (!mounted) return;
+      saved = _entries;
+    } else {
+      final before = _entries;
+      saved = sortPlanEntries([...before, entry]);
+      if (!await saveCopy(before, saved) || !mounted) return;
+    }
     // 加号留在原位：清空、重算默认时刻，接着写。
     setState(() {
       _draft.clear();
-      _draftMinutes = _suggestedMinutes();
+      _draftMinutes = _suggestedMinutes(saved);
     });
     _draftFocus.requestFocus();
   }
 
   /// 默认时刻 = 最近一条有时刻的 + 一小时；还没有条目时：今天取现在向上取整到半点，
   /// **昨天 / 明天取 09:00**——晚上排明天，"现在"落上去没有意义。
-  int _suggestedMinutes() {
-    final entries = _entries;
+  int _suggestedMinutes(List<PlanEntry> entries) {
     for (var i = entries.length - 1; i >= 0; i--) {
       final m = entries[i].minutesOfDay;
       if (m != null) return (m + _defaultGap).clamp(0, 23 * 60 + 59);
@@ -942,14 +1041,26 @@ class _DayTimelineState extends State<_DayTimeline> {
       isScrollControlled: true,
       builder: (_) => _PlanEditSheet(entry: entries[index]),
     );
-    if (result == null) return;
+    if (!mounted || result == null) return;
+    final saveCopy = widget.saveCopy;
     if (result is _DeletePlanEntry) {
-      // 标题清空也算删掉：没有"无标题条目"这种状态。
-      await widget.controller.removePlanEntry(widget.day, index);
-      return;
-    }
-    if (result is PlanEntry) {
-      await widget.controller.updatePlanEntry(widget.day, index, result);
+      if (saveCopy == null) {
+        await widget.controller.removePlanEntry(widget.entryDay, index);
+      } else {
+        await saveCopy(entries, [...entries]..removeAt(index));
+      }
+    } else if (result is PlanEntry) {
+      if (saveCopy == null) {
+        await widget.controller.updatePlanEntry(widget.entryDay, index, result);
+      } else {
+        final next = [...entries]..[index] = result;
+        await saveCopy(
+          entries,
+          entries[index].minutesOfDay == result.minutesOfDay
+              ? next
+              : sortPlanEntries(next),
+        );
+      }
     }
   }
 
@@ -972,7 +1083,12 @@ class _DayTimelineState extends State<_DayTimeline> {
     final aligned = alignPlanEntryTime(next, to);
     setState(() => _dragged = aligned);
     try {
-      await widget.controller.setPlanEntries(widget.day, aligned);
+      final saveCopy = widget.saveCopy;
+      if (saveCopy == null) {
+        await widget.controller.setPlanEntries(widget.entryDay, aligned);
+      } else {
+        await saveCopy(entries, aligned);
+      }
     } finally {
       if (mounted) setState(() => _dragged = null);
     }

@@ -115,9 +115,17 @@ class PlanService {
         return [...entries]..removeAt(index);
       });
 
-  /// 整日重写（拖动改顺序走这里：一次落盘 + 一次通知）。**不排序**——拖动是手动顺序。
-  Future<void> setEntries(DateTime day, List<PlanEntry> entries) =>
-      _mutate(day, (_) => entries);
+  /// 整日重写，保留传入的行序。沿用昨天时可保留空段，防止循环模板补回。
+  Future<void> setEntries(
+    DateTime day,
+    List<PlanEntry> entries, {
+    bool keepEmptyWhenRepeating = false,
+  }) =>
+      _mutate(
+        day,
+        (_) => entries,
+        keepEmptyWhenRepeating: keepEmptyWhenRepeating,
+      );
 
   // ---- 每日循环 ----
 
@@ -219,9 +227,11 @@ class PlanService {
   /// 日子例外**：那个空段是"这天已生成过"的唯一凭据。
   Future<void> _mutate(
     DateTime day,
-    List<PlanEntry> Function(List<PlanEntry>) change,
-  ) async {
+    List<PlanEntry> Function(List<PlanEntry>) change, {
+    bool keepEmptyWhenRepeating = false,
+  }) async {
     final disk = await repo.load();
+    final keepEmpty = keepEmptyWhenRepeating && disk.hasRepeat;
     final key = planDayKey(day);
     final next = <DayPlan>[];
     var found = false;
@@ -233,15 +243,20 @@ class PlanService {
       }
       found = true;
       final entries = _normalize(change(d.entries));
-      if (entries.isNotEmpty || d.repeated) {
-        next.add(DayPlan(day: d.day, entries: entries, repeated: d.repeated));
+      final repeated = d.repeated || keepEmpty;
+      if (entries.isNotEmpty || repeated) {
+        next.add(DayPlan(day: d.day, entries: entries, repeated: repeated));
       }
     }
 
     if (!found) {
       final entries = _normalize(change(const []));
-      if (entries.isNotEmpty) {
-        next.add(DayPlan(day: planDay(day), entries: entries));
+      if (entries.isNotEmpty || keepEmpty) {
+        next.add(DayPlan(
+          day: planDay(day),
+          entries: entries,
+          repeated: keepEmpty,
+        ));
       }
     }
 

@@ -648,6 +648,135 @@ void main() {
     expect(find.text('保存'), findsNothing);
   });
 
+  testWidgets('编辑昨天但没有实际修改，回今天保留原编排', (tester) async {
+    final yesterday = DateTime(2026, 10, 21);
+    final c = makeController(plan: [
+      DayPlan(day: yesterday, entries: const [PlanEntry(title: '昨天的会')]),
+      DayPlan(day: day, entries: const [PlanEntry(title: '今天原有的事')]),
+    ]);
+    await c.planService!.load();
+    await pumpOverlay(tester, c, width: 240);
+
+    await tester.tap(find.text('昨天 21'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('编辑'));
+    await tester.pumpAndSettle();
+    expect(find.text('添加一项'), findsOneWidget);
+
+    await tester.tap(find.text('昨天的会'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('保存'));
+    await tester.pumpAndSettle();
+    expect(find.text('替换今天的编排？'), findsNothing);
+
+    await tester.tap(find.text('回今天'));
+    await tester.pumpAndSettle();
+    expect(find.text('今天原有的事'), findsOneWidget);
+    expect(c.planEntriesFor(yesterday).single.title, '昨天的会');
+  });
+
+  testWidgets('修改昨天的副本可替换今天，继续编辑也写入今天', (tester) async {
+    final yesterday = DateTime(2026, 10, 21);
+    final c = makeController(plan: [
+      DayPlan(day: yesterday, entries: const [
+        PlanEntry(title: '昨天的会', minutesOfDay: 600),
+        PlanEntry(title: '午休', minutesOfDay: 720),
+      ]),
+      DayPlan(day: day, entries: const [PlanEntry(title: '今天原有的事')]),
+    ]);
+    await c.planService!.load();
+    await pumpOverlay(tester, c);
+
+    await tester.tap(find.text('昨天 21'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('编辑'));
+    await tester.pumpAndSettle();
+
+    Future<void> renameMeeting() async {
+      await tester.tap(find.text('昨天的会'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), '今天的会');
+      await tester.tap(find.text('保存'));
+      await tester.pumpAndSettle();
+    }
+
+    await renameMeeting();
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+    expect(c.planEntriesFor(day).single.title, '今天原有的事');
+
+    await renameMeeting();
+    await tester.tap(find.text('替换'));
+    await tester.pumpAndSettle();
+    expect(c.planEntriesFor(day).map((entry) => entry.title), ['今天的会', '午休']);
+    expect(find.text('今天的会'), findsOneWidget);
+
+    await tester.tap(find.text('午休'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('删除'));
+    await tester.pumpAndSettle();
+    expect(c.planEntriesFor(day).single.title, '今天的会');
+
+    await tester.tap(find.text('回今天'));
+    await tester.pumpAndSettle();
+    expect(find.text('今天的会'), findsOneWidget);
+    await tester.tap(find.text('昨天 21'));
+    await tester.pumpAndSettle();
+    expect(find.text('昨天的会'), findsOneWidget);
+    expect(find.text('午休'), findsOneWidget);
+    expect(find.text('添加一项'), findsNothing);
+  });
+
+  testWidgets('在空的昨天编辑页新增，第一条直接保存到今天', (tester) async {
+    final c = makeController();
+    await pumpOverlay(tester, c);
+
+    await tester.tap(find.text('昨天 21'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('编辑'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('添加一项'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField), '今天的第一项');
+    await tester.tap(find.byTooltip('添加'));
+    await tester.pumpAndSettle();
+
+    expect(c.planEntriesFor(day).single.title, '今天的第一项');
+    expect(c.planEntriesFor(DateTime(2026, 10, 21)), isEmpty);
+    expect(find.text('今天的第一项'), findsOneWidget);
+    expect(find.text('10:00'), findsOneWidget);
+  });
+
+  testWidgets('从昨天删除最后一项，循环也不会补回今天', (tester) async {
+    final yesterday = DateTime(2026, 10, 21);
+    final repo = MemoryPlanRepository([
+      DayPlan(day: day, entries: const [PlanEntry(title: '今天原有的事')]),
+      DayPlan(day: yesterday, entries: const [PlanEntry(title: '昨天的会')]),
+    ], const [PlanEntry(title: '循环事项')]);
+    final c = makeController(repo: repo);
+    final plan = c.planService!;
+    await plan.load();
+    await pumpOverlay(tester, c);
+
+    await tester.tap(find.text('昨天 21'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('编辑'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('昨天的会'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('删除'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('替换'));
+    await tester.pumpAndSettle();
+
+    await plan.load();
+    expect(await plan.ensureRepeatFor(day), isFalse);
+    expect(c.planEntriesFor(day), isEmpty);
+    expect(c.planEntriesFor(yesterday).single.title, '昨天的会');
+    expect(plan.repeatTemplate.single.title, '循环事项');
+  });
+
   testWidgets('新增默认时刻：上一条 + 一小时', (tester) async {
     final c = makeController(plan: [
       DayPlan(day: day, entries: const [
@@ -740,7 +869,7 @@ void main() {
     expect(c.planRepeatEnabled, isFalse);
   });
 
-  testWidgets('每日循环：只有今天页摆箭头，昨天页只留那颗只读锁', (tester) async {
+  testWidgets('每日循环：只有今天页摆箭头，昨天页有编辑入口', (tester) async {
     final c = makeController(plan: [
       DayPlan(day: day, entries: const [
         PlanEntry(title: '晨会', minutesOfDay: 8 * 60),
@@ -755,7 +884,7 @@ void main() {
 
     expect(find.byIcon(Icons.repeat), findsNothing);
     expect(find.byIcon(Icons.repeat_on), findsNothing);
-    expect(find.byIcon(Icons.lock_outline), findsOneWidget);
+    expect(find.text('编辑'), findsOneWidget);
   });
 
   testWidgets('每日循环：今天还空着，点箭头只给一句提示', (tester) async {

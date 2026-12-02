@@ -1323,8 +1323,16 @@ class AppController extends ChangeNotifier {
       _planCommand((svc) => svc.removeEntry(day, index));
 
   /// 整日重写（拖动改顺序）。
-  Future<void> setPlanEntries(DateTime day, List<PlanEntry> entries) =>
-      _planCommand((svc) => svc.setEntries(day, entries));
+  Future<void> setPlanEntries(
+    DateTime day,
+    List<PlanEntry> entries, {
+    bool keepEmptyWhenRepeating = false,
+  }) =>
+      _planCommand((svc) => svc.setEntries(
+            day,
+            entries,
+            keepEmptyWhenRepeating: keepEmptyWhenRepeating,
+          ));
 
   /// 每日循环的模板；空 = 没开（panels/plan.md『每日循环』）。
   List<PlanEntry> get planRepeatTemplate =>
