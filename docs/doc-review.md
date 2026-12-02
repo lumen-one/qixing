@@ -14,7 +14,7 @@
 
 ## 配置与重跑
 
-脚本优先从 PATH 找 Pi，也会尝试 Windows npm 的默认安装目录。GTD_PI_COMMAND 可指定其他安装路径，默认模型是 deepseek/deepseek-v4-flash，GTD_PI_MODEL 可覆盖。Pi 超过 60 秒未完成时，脚本停止调用并提示重跑。遇到 401 时，先恢复 Pi 所用模型的认证，再重跑：
+脚本优先从 PATH 找 Pi，也会尝试 Windows npm 的默认安装目录。GTD_PI_COMMAND 可指定其他安装路径，默认模型是 deepseek/deepseek-v4-flash，GTD_PI_MODEL 可覆盖。Pi 超过 60 秒时停止调用，输出无效时提示重跑。遇到 401 时，先恢复 Pi 所用模型的认证，再重跑：
 
     pwsh -File tool/review_docs.ps1 -Commit HEAD
 
