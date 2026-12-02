@@ -81,13 +81,6 @@ import 矩阵由 `test/architecture_test.dart` 守着，改跨层引用会直接
 ## 文档
 
 改动顺序固定：**先改契约文档，再改代码**，提交也按这个顺序拆笔。
-
-- 结构、接口、内核语义：[docs/architecture.md](docs/architecture.md)
-- 交互与需求：[docs/ui-interaction.md](docs/ui-interaction.md)
-- 每页各自的规则：[docs/panels/](docs/panels/README.md)
-- 数据格式：[docs/formats/](docs/formats/README.md)
-- 插座契约（存储 / 调度 / 通知 / 同步）：[docs/sockets/](docs/sockets/README.md)
-- 为什么这么做、当时否了什么：[docs/decisions/](docs/decisions/README.md)
-
-文档由 `test/docs_test.dart` 检查（死链、指空的章节引用、正文里的状态词与版本号），
 改完跑 `dart run tool/check_docs.dart --strict`。
+涉及文档的提交完成后，本地 Pi 给出评审建议。提交者核实建议并处理。
+安装、配置和重跑见[文档评审](docs/doc-review.md)。
