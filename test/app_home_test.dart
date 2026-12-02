@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:qixing/application/logbook_service.dart';
 import 'package:qixing/application/plan_service.dart';
 import 'package:qixing/application/task_service.dart';
+import 'package:qixing/domain/logbook.dart';
 import 'package:qixing/domain/plan.dart';
 import 'package:qixing/domain/task.dart';
 import 'package:qixing/domain/time_context.dart';
@@ -20,7 +21,7 @@ import 'test_app.dart';
 
 /// App 四屏（app-home.md）：首页 / 当天详情 / 月度回顾 / 设置。
 void main() {
-  Future<AppController> make() async {
+  Future<AppController> make({MemoryLogBookRepository? logBookRepo}) async {
     final controller = AppController(
       service: TaskService(
         repo: MemoryTaskRepository(),
@@ -28,7 +29,9 @@ void main() {
         workRule: WorkTimeRule.standard,
       ),
       taskDir: 'ignored',
-      logBookService: LogBookService(repo: MemoryLogBookRepository()),
+      logBookService: LogBookService(
+        repo: logBookRepo ?? MemoryLogBookRepository(),
+      ),
       planService: PlanService(repo: MemoryPlanRepository()),
     );
     await controller.logBookService!.load();
@@ -357,7 +360,61 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('index-next')));
     await tester.pumpAndSettle();
     expect(find.text('记录这一天'), findsNothing);
-    expect(find.text('这一天还没有编排、记录或完成事项'), findsOneWidget);
+    expect(find.text('添加日签'), findsOneWidget);
+  });
+
+  testWidgets('月度回顾：为选中的空白日期添加、修改与清空日签', (tester) async {
+    final controller = await make(logBookRepo: _FailOnceLogBookRepository());
+    final now = DateTime.now();
+    final day = DateTime(now.year, now.month - 1, 6);
+    await tester.binding.setSurfaceSize(const Size(400, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(testApp(
+      home: Scaffold(
+        body: AppMonthReview(
+          controller: controller,
+          initialMonth: day,
+          onLocateInHome: (_) {},
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    final cell = find.byKey(ValueKey('index-day-${day.year}-${day.month}-6'));
+    await tester.tap(cell);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('添加日签'));
+    await tester.pumpAndSettle();
+    expect(find.text('${day.month}月6日 · 日签'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), '补写这一天');
+    await tester.tap(find.text('保存'));
+    await tester.pumpAndSettle();
+    expect(controller.logBook.noteOf(day), isNull);
+    expect(find.text('保存失败，请重试'), findsOneWidget);
+    expect(find.text('补写这一天'), findsOneWidget);
+    await tester.tap(find.text('保存'));
+    await tester.pumpAndSettle();
+
+    expect(controller.logBook.noteOf(day)?.text, '补写这一天');
+    expect(find.text('日签 1 天'), findsOneWidget);
+    expect(tester.widget<Semantics>(cell).properties.label, contains('有日签'));
+
+    await tester.tap(find.text('补写这一天'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '改写这一天');
+    await tester.tap(find.text('保存'));
+    await tester.pumpAndSettle();
+    expect(controller.logBook.noteOf(day)?.text, '改写这一天');
+
+    await tester.tap(find.text('改写这一天'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '');
+    await tester.tap(find.text('保存'));
+    await tester.pumpAndSettle();
+    expect(controller.logBook.noteOf(day), isNull);
+    expect(find.text('日签 0 天'), findsOneWidget);
+    expect(find.text('添加日签'), findsOneWidget);
+    expect(tester.widget<Semantics>(cell).properties.selected, isTrue);
   });
 
   testWidgets('月度回顾：未来日期不可选', (tester) async {
@@ -384,6 +441,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(picked, isNull);
     expect(find.text('这个月还没开始'), findsOneWidget);
+    expect(find.text('添加日签'), findsNothing);
   });
 
   testWidgets('滚到某天：直接把那条滚进视野', (tester) async {
@@ -562,4 +620,18 @@ void main() {
         reason: '不跳首页、不开抽屉，留在原地');
     expect(find.byType(TabBar), findsNothing, reason: 'App 内没有四页清单');
   });
+}
+
+
+class _FailOnceLogBookRepository extends MemoryLogBookRepository {
+  bool _fail = true;
+
+  @override
+  Future<void> save(LogBook book) async {
+    if (_fail) {
+      _fail = false;
+      throw StateError('test write failure');
+    }
+    await super.save(book);
+  }
 }

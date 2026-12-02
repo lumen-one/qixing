@@ -9,7 +9,7 @@ import '../app_surface.dart';
 import '../theme.dart';
 import '../time_format.dart';
 
-/// 月历和所选日期的只读回顾。月记从同一页编辑。
+/// 月历和所选日期的回顾，同页编辑月记与日签。
 class AppMonthReview extends StatefulWidget {
   final AppController controller;
   final DateTime initialMonth;
@@ -55,14 +55,31 @@ class _AppMonthReviewState extends State<AppMonthReview> {
     final current = widget.controller.logBook
         .monthNoteOf(month.year, month.month)
         ?.text;
-    final text = await showDialog<String>(
+    await showDialog<void>(
       context: context,
-      builder: (_) =>
-          _MonthNoteDialog(title: '${month.month} 月月记', initial: current ?? ''),
+      builder: (_) => _NoteDialog(
+        title: '${month.month} 月月记',
+        initial: current ?? '',
+        hint: '写一句月记',
+        maxLines: 3,
+        onSave: (text) =>
+            widget.controller.setMonthNote(month.year, month.month, text),
+      ),
     );
-    if (text != null && mounted) {
-      await widget.controller.setMonthNote(month.year, month.month, text);
-    }
+  }
+
+  Future<void> _editDailyNote(DateTime day, String current) async {
+    setState(() => _pickedDay = day.day);
+    await showDialog<void>(
+      context: context,
+      builder: (_) => _NoteDialog(
+        title: '${monthDayLabel(day)} · 日签',
+        initial: current,
+        hint: '写一句日签',
+        maxLines: 1,
+        onSave: (text) => widget.controller.setDailyNote(day, text),
+      ),
+    );
   }
 
   @override
@@ -464,8 +481,10 @@ class _AppMonthReviewState extends State<AppMonthReview> {
       now: now,
       todayView: controller.todayView,
     );
-    final hasRecord = detail.note.isNotEmpty || detail.segments.isNotEmpty;
-    final canLocate = hasRecord || detail.completed.isNotEmpty;
+    final canLocate =
+        detail.note.isNotEmpty ||
+        detail.segments.isNotEmpty ||
+        detail.completed.isNotEmpty;
     return _card(
       theme,
       Padding(
@@ -496,43 +515,42 @@ class _AppMonthReviewState extends State<AppMonthReview> {
                 for (final entry in plan)
                   _entry(theme, entry.timeText ?? '—', entry.title),
               ]),
-            if (hasRecord)
-              _section(theme, '每日记录', [
-                if (detail.note.isNotEmpty) _entry(theme, '日签', detail.note),
-                for (final segment in detail.segments)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 6),
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        border: Border(
-                          left: BorderSide(
-                            color: band ?? AppSurface.edge(theme),
-                            width: 3,
-                          ),
-                        ),
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.only(left: 9),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              segmentRange(segment),
-                              style: theme.textTheme.labelMedium?.copyWith(
-                                color: AppSurface.muted(theme),
-                              ),
-                            ),
-                            if (segment.text.trim().isNotEmpty)
-                              Text(
-                                segment.text.trim(),
-                                style: theme.textTheme.bodyMedium,
-                              ),
-                          ],
+            _section(theme, '每日记录', [
+              _dailyNoteRow(theme, day, detail.note),
+              for (final segment in detail.segments)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      border: Border(
+                        left: BorderSide(
+                          color: band ?? AppSurface.edge(theme),
+                          width: 3,
                         ),
                       ),
                     ),
+                    child: Padding(
+                      padding: const EdgeInsets.only(left: 9),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            segmentRange(segment),
+                            style: theme.textTheme.labelMedium?.copyWith(
+                              color: AppSurface.muted(theme),
+                            ),
+                          ),
+                          if (segment.text.trim().isNotEmpty)
+                            Text(
+                              segment.text.trim(),
+                              style: theme.textTheme.bodyMedium,
+                            ),
+                        ],
+                      ),
+                    ),
                   ),
-              ]),
+                ),
+            ]),
             if (detail.completed.isNotEmpty)
               _section(theme, '完成的事', [
                 for (final task in detail.completed)
@@ -542,17 +560,48 @@ class _AppMonthReviewState extends State<AppMonthReview> {
                     task.title,
                   ),
               ]),
-            if (!canLocate && plan.isEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 6),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _dailyNoteRow(ThemeData theme, DateTime day, String note) {
+    final empty = note.isEmpty;
+    final color = empty ? theme.colorScheme.primary : AppSurface.muted(theme);
+    return InkWell(
+      borderRadius: BorderRadius.circular(8),
+      onTap: () => _editDailyNote(day, note),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 48),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: Row(
+            children: [
+              if (!empty) ...[
+                Text(
+                  '日签',
+                  style: theme.textTheme.bodySmall?.copyWith(color: color),
+                ),
+                const SizedBox(width: 12),
+              ],
+              Expanded(
                 child: Text(
-                  '这一天还没有编排、记录或完成事项',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: AppSurface.muted(theme),
+                  empty ? '添加日签' : note,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: empty ? color : null,
                   ),
                 ),
               ),
-          ],
+              const SizedBox(width: 8),
+              Icon(
+                empty ? Icons.add : Icons.edit_outlined,
+                size: 18,
+                color: color,
+                semanticLabel: empty ? null : '编辑日签',
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -596,21 +645,49 @@ class _AppMonthReviewState extends State<AppMonthReview> {
   );
 }
 
-/// 写月记的框：一句话，空着保存等于删掉这个月那条。
-class _MonthNoteDialog extends StatefulWidget {
+class _NoteDialog extends StatefulWidget {
   final String title;
   final String initial;
+  final String hint;
+  final int maxLines;
+  final Future<void> Function(String text) onSave;
 
-  const _MonthNoteDialog({required this.title, required this.initial});
+  const _NoteDialog({
+    required this.title,
+    required this.initial,
+    required this.hint,
+    required this.maxLines,
+    required this.onSave,
+  });
 
   @override
-  State<_MonthNoteDialog> createState() => _MonthNoteDialogState();
+  State<_NoteDialog> createState() => _NoteDialogState();
 }
 
-class _MonthNoteDialogState extends State<_MonthNoteDialog> {
+class _NoteDialogState extends State<_NoteDialog> {
   late final TextEditingController _ctrl = TextEditingController(
     text: widget.initial,
   );
+  bool _saving = false;
+  String? _error;
+
+  Future<void> _save() async {
+    if (_saving) return;
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      await widget.onSave(_ctrl.text.trim());
+      if (mounted) Navigator.of(context).pop();
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _error = '保存失败，请重试';
+      });
+    }
+  }
 
   @override
   void dispose() {
@@ -620,28 +697,34 @@ class _MonthNoteDialogState extends State<_MonthNoteDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      title: Text(widget.title),
-      content: TextField(
-        controller: _ctrl,
-        autofocus: true,
-        minLines: 1,
-        maxLines: 3,
-        decoration: const InputDecoration(
-          hintText: '写一句月记',
-          border: OutlineInputBorder(),
+    return PopScope(
+      canPop: !_saving,
+      child: AlertDialog(
+        title: Text(widget.title),
+        content: TextField(
+          controller: _ctrl,
+          autofocus: true,
+          minLines: 1,
+          maxLines: widget.maxLines,
+          readOnly: _saving,
+          onSubmitted: (_) => _save(),
+          decoration: InputDecoration(
+            hintText: widget.hint,
+            errorText: _error,
+            border: const OutlineInputBorder(),
+          ),
         ),
+        actions: [
+          TextButton(
+            onPressed: _saving ? null : () => Navigator.of(context).pop(),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: _saving ? null : _save,
+            child: const Text('保存'),
+          ),
+        ],
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('取消'),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.of(context).pop(_ctrl.text.trim()),
-          child: const Text('保存'),
-        ),
-      ],
     );
   }
 }
