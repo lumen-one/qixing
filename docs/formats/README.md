@@ -11,7 +11,7 @@
 | B.3 两条文档怎么对上号 · B.4 软删除 | [matching.md](matching.md) |
 | B.5 旧格式兼容与 `routines.md` | [routines.md](routines.md) |
 | B.6 `主线.md`（主线 / 行为链） | [mainline.md](mainline.md) |
-| B.7 `编排.md`（今日编排的时间轴） | [plan.md](plan.md) |
+| B.7 `编排.md` 与 `每日记录.md`（按日时间轴） | [plan.md](plan.md) |
 | B.8 `支线.md`（任务分组，条目是任务引用） | [branch.md](branch.md) |
 | B.9 `速记.md`（标签页便签） | [speednote.md](speednote.md) |
 | B.10 `记录.md`（日历上的记录段与月记） | [logbook.md](logbook.md) |
@@ -31,7 +31,8 @@ tasks/                       ← 任务目录（设置里可选，GTD_TASKS_DIR 
 ├── routines.md              ← 周期规则（B.5）
 ├── 主线.md                  ← 主线 / 行为链（B.6；应用维护整份）
 ├── 记录.md                  ← 日历上的记录段与月记（B.10；应用维护整份）
-├── 编排.md                  ← 今日编排的时间轴（B.7；应用维护整份）
+├── 编排.md                  ← 计划时间轴（B.7）
+├── 每日记录.md              ← 实际记录时间轴（B.7）
 ├── 支线.md                  ← 任务分组，条目是任务引用（B.8；应用维护整份）
 ├── 速记.md                  ← 标签页便签，一条速记一个 frontmatter 块（B.9；应用维护整份）
 ├── settings.json            ← 应用设置
