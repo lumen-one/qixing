@@ -131,7 +131,9 @@ IMPORTANCE_HIGH——横幅必现，区别只在有没有声音与震动，`sile
 | ----------------- | ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
 | 原生命令/事件通道 | `gtd/overlay`（MethodChannel）                          | 上行：`notifyReady` / `collapse` / `expand` / `openApp{target,routineId}` / `panelWidth{dp}`；下行：`state{expanded,dockedRight,handleCenterY}` / `panelDrag{dx}` / `panelDragEnd{open}` / `quickNoteStart{x,y}` / `quickNoteMove{x,y}` / `quickNoteCancel` / `quickNoteOpen{x,y}` / `openAndFocus{taskId,noteDay,page}` |
 
-快记的位置事件传方块中心，坐标为相对面板窗口的逻辑像素。交互见[快记](../panels/quick-note.md)。
+快记的 `quickNoteStart`、`quickNoteMove` 和 `quickNoteOpen` 都传方块中心。原生从指尖的
+屏幕坐标减去面板窗口的屏幕原点，换算为逻辑像素，再向上偏移 28dp。把手窗口只接收本次拖动，
+方块由面板窗口按这些坐标绘制。交互见[快记](../panels/quick-note.md)。
 | 第二个引擎入口    | `lib/overlay_main.dart`（DartEntrypoint `overlayMain`） | 只剩入口与装配：装配**同一套** domain/application（自己的实例）；通道桥与面板宿主壳 `OverlayBridge` / `OverlayPanelShell` 在 `lib/ui/overlay/`                        |
 | 面板本体          | `lib/ui/panels/side_panel.dart`                         | `SidePanel` / `PullOverlayReveal` / `QuickNoteLayer`（拖出头快记）/ `PanelOnboardDialog`：**悬浮面板与桌面左栏共用同一份**（快记只在悬浮窗用） |
 | 窗口              | 原生 `OverlayHandleService`                             | 全屏**透明** `TYPE_APPLICATION_OVERLAY` 窗口承载引擎的 FlutterView；展开时隐藏原生把手                   |
