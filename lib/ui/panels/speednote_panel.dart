@@ -192,13 +192,12 @@ class _SpeedNoteOverlayState extends State<SpeedNoteOverlay> {
     _headingKeys.clear();
     _collapsed.clear();
     setState(() => _flash = null);
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text('已删除「${note.displayLabel}」'),
-      action: SnackBarAction(
-        label: '撤销',
-        onPressed: () => unawaited(_c.restoreSpeedNote(note, index: index)),
-      ),
-    ));
+    final controller = _c;
+    _showDeleteUndo('已删除「${note.displayLabel}」', () async {
+      // 恢复会切换当前标签，先保存这期间写下的内容。
+      if (mounted && _editing) await _finishEdit();
+      await controller.restoreSpeedNote(note, index: index);
+    });
   }
 
   Future<void> _renameTab(SpeedNote note) async {
@@ -310,13 +309,11 @@ class _SpeedNoteOverlayState extends State<SpeedNoteOverlay> {
         final before = note.body;
         await _writeBody(note, rest);
         if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text('已删除「${h.text.isEmpty ? '空标题' : h.text}」这一节'),
-          action: SnackBarAction(
-            label: '撤销',
-            onPressed: () => unawaited(_c.saveSpeedNoteBody(note.id, before)),
-          ),
-        ));
+        final controller = _c;
+        _showDeleteUndo(
+          '已删除「${h.text.isEmpty ? '空标题' : h.text}」这一节',
+          () => controller.saveSpeedNoteBody(note.id, before),
+        );
     }
   }
 
@@ -358,6 +355,24 @@ class _SpeedNoteOverlayState extends State<SpeedNoteOverlay> {
   }
 
   // ------------------------------------------------------------ 小工具
+
+  void _showDeleteUndo(String text, Future<void> Function() undo) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(text),
+      persist: false,
+      duration: const Duration(seconds: 4),
+      action: SnackBarAction(
+        label: '撤销',
+        onPressed: () async {
+          try {
+            await undo();
+          } catch (error) {
+            _toast('撤销失败：$error');
+          }
+        },
+      ),
+    ));
+  }
 
   void _toast(String text) {
     if (!mounted) return;

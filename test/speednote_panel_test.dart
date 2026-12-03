@@ -130,8 +130,48 @@ void main() {
     expect(find.text('1 条'), findsOneWidget);
     expect(find.text('甲'), findsNothing);
     expect(c.speedNotes.single.id, 'b');
-    // 撤销入口在 toast 里
     expect(find.text('撤销'), findsOneWidget);
+    await tester.pumpAndSettle(const Duration(seconds: 5));
+
+    expect(find.text('撤销'), findsNothing);
+    expect(c.speedNotes.single.id, 'b');
+  });
+
+  testWidgets('撤销删除标签前先保存当前标签的改动', (tester) async {
+    final notes = twoNotes();
+    final c = makeController(notes);
+    await pumpOverlay(tester, c);
+
+    await tester.tap(find.byTooltip('删除这条速记'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('编辑'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '修改了乙的正文');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('撤销'));
+    await tester.pumpAndSettle();
+
+    expect(c.speedNotes.map((note) => note.id), ['a', 'b']);
+    expect(c.speedNotes.last.body, '修改了乙的正文');
+    expect(c.currentSpeedNote!.body, notes.first.body);
+    expect(find.byType(TextField), findsNothing);
+  });
+
+  testWidgets('删除正文小节后，撤销提示也会自动消失', (tester) async {
+    final c = makeController(twoNotes());
+    await pumpOverlay(tester, c);
+
+    await tester.longPress(heading('二'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('删除这一节'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('第二项'), findsNothing);
+    expect(find.text('撤销'), findsOneWidget);
+    await tester.pumpAndSettle(const Duration(seconds: 5));
+
+    expect(find.text('撤销'), findsNothing);
+    expect(find.text('第二项'), findsNothing);
   });
 
   testWidgets('关页时自己落盘并放焦点，不等页面被卸载', (tester) async {
