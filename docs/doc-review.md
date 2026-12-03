@@ -6,7 +6,13 @@
 
     git config --local core.hooksPath .githooks
 
-评审报告显示在 Git 命令输出中。报告和调用失败均不回滚提交或合并。要停用本仓库的钩子，运行 git config --local --unset core.hooksPath。
+钩子在提交或合并完成后运行。评审报告显示在 Git 命令输出中。报告和调用失败均不回滚提交或合并。要停用本仓库的钩子，运行 `git config --local --unset core.hooksPath`。
+
+## 本地记录与提示词
+
+检测到待评审文档差异后，每次运行都会在 `docs/pi-reviews/` 下单独保存一份 UTF-8 `.log` 文件。文件包含 UTC 时间、评审目标、已选定的模型，以及中文 Markdown 报告或失败摘要。脚本会输出保存路径。该目录由 Git 忽略，可以在本地查看和清理。没有文档差异时不会生成记录。
+
+评审提示词在 [tool/review_docs.ps1](../tool/review_docs.ps1) 中，搜索「评审下面这次 GTD 文档改动」可找到模板。脚本在运行时将参考文件、相关文档和 Git diff 填入模板，再交给 Pi。
 
 ## 评审范围
 
