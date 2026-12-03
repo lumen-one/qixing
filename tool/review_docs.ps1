@@ -162,7 +162,31 @@ exit $LASTEXITCODE
     }
 }
 
+function Save-ReviewRecord([DateTimeOffset]$Time, [string]$CommitId, [string]$BaseCommit,
+        [string]$ReviewModel, [string]$Result) {
+    $directory = Join-Path 'docs' 'pi-reviews'
+    [void][IO.Directory]::CreateDirectory((Join-Path (Get-Location).Path $directory))
+    $timestamp = $Time.ToString('yyyyMMddTHHmmssfffZ', [Globalization.CultureInfo]::InvariantCulture)
+    $path = Join-Path $directory "$timestamp-$([guid]::NewGuid().ToString('N')).log"
+    $target = if ($CommitId) { $CommitId } else { '当前工作区' }
+    $baseline = if ($BaseCommit) { $BaseCommit } else { '第一父提交（根提交与空树比较）' }
+    $modelLabel = if ($ReviewModel) { $ReviewModel } else { '未选定' }
+    $content = @(
+        "时间（UTC）：$($Time.ToString('o'))"
+        "评审目标：$target"
+        "比较基线：$baseline"
+        "模型：$modelLabel"
+        ''
+        $Result.TrimEnd()
+        ''
+    ) -join [Environment]::NewLine
+    [IO.File]::WriteAllText((Join-Path (Get-Location).Path $path), $content)
+    Write-Output "评审记录已保存到 $path"
+}
+
 $inputFile = $null
+$reviewTime = $null
+$reviewResult = $null
 $exitCode = 0
 Push-Location -LiteralPath (Split-Path $PSScriptRoot -Parent)
 try {
@@ -189,6 +213,7 @@ try {
         }
         return
     }
+    $reviewTime = [DateTimeOffset]::UtcNow
 
     $changedDocs = @(Invoke-ReviewGit ($diffCommand + $diffOptions + @('--name-only') + $diffTail))
     $trackedDocs = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
@@ -234,7 +259,6 @@ $($related -join ([string][char]10 * 2))
 待评审的 Git diff
 $($diff -join [char]10)
 "@)
-    $pi = Find-Pi
     $piArgs = @(
         '--print', '--no-session', '--no-tools', '--no-extensions', '--no-skills',
         '--no-prompt-templates', '--no-context-files', '--no-themes', '--no-approve',
@@ -247,6 +271,7 @@ $($diff -join [char]10)
         }
     }
     if (-not $Model) { $Model = 'deepseek/deepseek-v4-flash' }
+    $pi = Find-Pi
     $report = Invoke-Pi (@($pi) + $piArgs + @('--model', $Model, "@$inputFile"))
     if ([string]::IsNullOrWhiteSpace($report)) {
         throw 'Pi 没有返回评审报告。'
@@ -254,13 +279,24 @@ $($diff -join [char]10)
     if (-not $report.TrimStart().StartsWith('# 文档评审') -or $report -match '[｜|]DSML[｜|]') {
         throw 'Pi 没有返回有效的评审报告。可手动重跑评审。'
     }
+    $reviewResult = $report
     $report
 }
 catch {
-    [Console]::Error.WriteLine("文档评审未完成。$($_.Exception.Message)")
+    $reviewResult = "文档评审未完成。$($_.Exception.Message)"
+    [Console]::Error.WriteLine($reviewResult)
     $exitCode = 1
 }
 finally {
+    if ($reviewTime) {
+        try {
+            Save-ReviewRecord $reviewTime $commitId $baseCommit $Model $reviewResult
+        }
+        catch {
+            [Console]::Error.WriteLine("无法保存本地评审记录。$($_.Exception.Message)")
+            $exitCode = 1
+        }
+    }
     if ($inputFile) {
         [IO.File]::Delete($inputFile)
     }
