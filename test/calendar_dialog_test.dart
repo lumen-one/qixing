@@ -75,20 +75,36 @@ void main() {
     final now = DateTime.now();
     expect(find.text(label(now)), findsOneWidget);
     expect(find.text('点某天看安排，长按某天加一件'), findsOneWidget);
+    final grid = find.byType(PageView);
+    final gridTop = tester.getTopLeft(grid).dy;
 
     // 点今天 → 当天列表掀开（同一弹窗内联动）
     await tester.tap(dayCell(now.day));
     await tester.pumpAndSettle();
     expect(find.text('点某天看安排，长按某天加一件'), findsNothing);
     expect(find.text('今天的事'), findsOneWidget);
+    expect(tester.getTopLeft(grid).dy, gridTop, reason: '当天列表展开时月历保持原位');
+
+    final emptyDay = now.day == 1 ? 2 : now.day - 1;
+    await tester.tap(dayCell(emptyDay));
+    await tester.pumpAndSettle();
+    expect(find.text('这一天没有安排'), findsOneWidget);
+    expect(tester.getTopLeft(grid).dy, gridTop, reason: '切换到较短的当天列表时月历保持原位');
+
+    await tester.tap(dayCell(now.day));
+    await tester.pumpAndSettle();
 
     // 往左滑 = 下个月
-    await tester.drag(find.byType(PageView), const Offset(-400, 0));
+    await tester.drag(grid, const Offset(-400, 0));
     await tester.pumpAndSettle();
     final next = DateTime(now.year, now.month + 1);
     expect(find.text(label(next)), findsOneWidget);
-    expect(find.text('点某天看安排，长按某天加一件'), findsOneWidget,
-        reason: '切月清空当天选中，当天列表收回去');
+    expect(
+      find.text('点某天看安排，长按某天加一件'),
+      findsOneWidget,
+      reason: '切月清空当天选中，当天列表收回去',
+    );
+    expect(tester.getTopLeft(grid).dy, gridTop, reason: '横滑后收起当天列表时月历保持原位');
 
     // 往右滑两次 = 上个月
     await tester.drag(find.byType(PageView), const Offset(400, 0));

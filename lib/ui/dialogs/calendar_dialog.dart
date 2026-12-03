@@ -25,25 +25,10 @@ final ButtonStyle _compactIcon = IconButton.styleFrom(
   padding: EdgeInsets.zero,
 );
 
-/// 某一天的任务，按截止时刻排。
-///
-/// [completed] 选已完成 / 未完成；[noRoutine] 去掉周期实例（当天列表里那些由
-/// 例行规则单独画，月历的点不筛，例行实例与规则发生各算各的）。
-///
-/// 日期不设下限：已经过去的那些天，干完的活照样留在它到期的那一天——翻回去
-/// 要看得见那天做了什么。
-List<Task> _tasksOn(
-  List<Task> all,
-  DateTime day, {
-  required bool completed,
-  required bool noRoutine,
-}) {
-  return all
-      .where((t) =>
-          t.isCompleted == completed &&
-          (!noRoutine || t.type != TaskType.routine) &&
-          t.deadline != null &&
-          sameDay(t.deadline!, day))
+/// 当天列表按截止时刻排，例行规则的发生由单独的条目展示。
+List<Task> _listTasks(List<Task> tasks, {required bool completed}) {
+  return tasks
+      .where((t) => t.isCompleted == completed && t.type != TaskType.routine)
       .toList()
     ..sort((a, b) => a.deadline!.compareTo(b.deadline!));
 }
@@ -75,6 +60,8 @@ class _CalendarDialog extends StatefulWidget {
 
 class _CalendarDialogState extends State<_CalendarDialog> {
   DateTime? _selected;
+  Map<DateTime, List<Task>>? _tasksByDay;
+  final _occurrencesByDay = <DateTime, List<RoutineOccurrence>>{};
 
   /// 当天列表顶部那行输入框是否升起（长按某天进来，加完或取消就收）。
   bool _adding = false;
@@ -94,38 +81,42 @@ class _CalendarDialogState extends State<_CalendarDialog> {
   /// 弹窗是独立路由，不随侧边栏重建：任务在里面被改（改期、菜单里的完成 / 编辑 /
   /// 废弃）之后，当天列表与月历上的点都得自己跟一次。
   void _onChanged() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    setState(() {
+      _tasksByDay = null;
+      _occurrencesByDay.clear();
+    });
   }
 
-  /// 这天还没干完的活。
-  List<Task> _openOf(DateTime day) =>
-      _tasksOn(widget.controller.tasks, day, completed: false, noRoutine: false);
+  Map<DateTime, List<Task>> _indexTasks() {
+    final index = <DateTime, List<Task>>{};
+    for (final task in widget.controller.tasks) {
+      final deadline = task.deadline;
+      if (deadline == null) continue;
+      final day = DateTime(deadline.year, deadline.month, deadline.day);
+      (index[day] ??= []).add(task);
+    }
+    return index;
+  }
 
-  /// 这天**已经干完**的活。过去的那些天也照画——翻回去要看得见那天做了什么。
-  List<Task> _doneOf(DateTime day) =>
-      _tasksOn(widget.controller.tasks, day, completed: true, noRoutine: false);
+  List<Task> _tasksOf(DateTime day) =>
+      (_tasksByDay ??= _indexTasks())[day] ?? const [];
 
-  /// 例行实例/规则在这一天的发生（决议 24：在其发生日打点、只读）。
-  List<RoutineOccurrence> _routinesOf(DateTime day) =>
-      widget.controller.occurrencesOn(day);
+  List<RoutineOccurrence> _routinesOf(DateTime day) => _occurrencesByDay
+      .putIfAbsent(day, () => widget.controller.occurrencesOn(day));
 
-  /// 开始点：这天有开始型的活欠着。例行实例的发生也算——它同样是个"时刻开始"。
-  bool _hasStart(DateTime day) =>
-      _routinesOf(day).isNotEmpty ||
-      _openOf(day).any((t) => t.type != TaskType.flex);
-
-  /// 截止点：这天有截止型的活欠着，得在这天收尾。
-  bool _hasDeadline(DateTime day) =>
-      _openOf(day).any((t) => t.type == TaskType.flex);
-
-  /// 完成点：这天有已经干完的，不分类型。
-  bool _hasDone(DateTime day) => _doneOf(day).isNotEmpty;
-
-  DayDots _dotsOf(DateTime day) => DayDots(
-        start: _hasStart(day),
-        deadline: _hasDeadline(day),
-        done: _hasDone(day),
-      );
+  DayDots _dotsOf(DateTime day) {
+    final tasks = _tasksOf(day);
+    return DayDots(
+      start:
+          _routinesOf(day).isNotEmpty ||
+          tasks.any((task) => !task.isCompleted && task.type != TaskType.flex),
+      deadline: tasks.any(
+        (task) => !task.isCompleted && task.type == TaskType.flex,
+      ),
+      done: tasks.any((task) => task.isCompleted),
+    );
+  }
 
   /// 长按某天：选中它，把输入行升起来（加完停在当天列表，看得见新加的那件）。
   void _beginAdd(DateTime day) {
@@ -148,8 +139,7 @@ class _CalendarDialogState extends State<_CalendarDialog> {
       // 取默认；默认值仍与新建流程那颗滚轮的起点同一处（[atDefaultHour]）。
       deadline: atDefaultHour(day, type),
     );
-    if (!mounted) return;
-    setState(() {});
+    _onChanged();
   }
 
   @override
@@ -160,46 +150,51 @@ class _CalendarDialogState extends State<_CalendarDialog> {
     final availableH = size.height - keyboard;
 
     return AppDialog(
+      anchorTop: true,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-            MonthCalendar(
-              selected: _selected,
-              dots: _dotsOf,
-              onPick: (day) => setState(() {
-                _selected = day;
-                _adding = false;
-              }),
-              onLongPress: _beginAdd,
-              // 切月清空当天选中（§6.4）：展开的当天列表收回去。
-              onMonthChanged: (_) => setState(() {
-                _selected = null;
-                _adding = false;
-              }),
-              gridMaxHeight: availableH - _kNonGridHeight,
-            ),
-            const Divider(height: 1),
-            Flexible(
-              child: AnimatedSize(
-                duration: Motion.settle,
-                curve: Motion.standard,
-                alignment: Alignment.topCenter,
-                child: _selected == null
-                    ? Padding(
-                        padding: const EdgeInsets.all(14),
-                        child: Text('点某天看安排，长按某天加一件',
-                            style: theme.textTheme.bodySmall?.copyWith(
-                                color: theme.colorScheme.onSurfaceVariant)),
-                      )
-                    : _DayList(
-                        day: _selected!,
-                        controller: widget.controller,
-                        adding: _adding,
-                        onCreate: _submitAdd,
-                        onCancelAdd: () => setState(() => _adding = false),
+          MonthCalendar(
+            selected: _selected,
+            dots: _dotsOf,
+            onPick: (day) => setState(() {
+              _selected = day;
+              _adding = false;
+            }),
+            onLongPress: _beginAdd,
+            // 切月清空当天选中（§6.4）：展开的当天列表收回去。
+            onMonthChanged: (_) => setState(() {
+              _selected = null;
+              _adding = false;
+            }),
+            gridMaxHeight: availableH - _kNonGridHeight,
+          ),
+          const Divider(height: 1),
+          Flexible(
+            child: AnimatedSize(
+              duration: Motion.settle,
+              curve: Motion.standard,
+              alignment: Alignment.topCenter,
+              child: _selected == null
+                  ? Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Text(
+                        '点某天看安排，长按某天加一件',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
                       ),
-              ),
+                    )
+                  : _DayList(
+                      tasks: _tasksOf(_selected!),
+                      occurrences: _routinesOf(_selected!),
+                      controller: widget.controller,
+                      adding: _adding,
+                      onCreate: _submitAdd,
+                      onCancelAdd: () => setState(() => _adding = false),
+                    ),
             ),
+          ),
         ],
       ),
     );
@@ -207,7 +202,8 @@ class _CalendarDialogState extends State<_CalendarDialog> {
 }
 
 class _DayList extends StatelessWidget {
-  final DateTime day;
+  final List<Task> tasks;
+  final List<RoutineOccurrence> occurrences;
   final AppController controller;
 
   /// 顶部输入行是否升起（长按某天进来）。
@@ -216,7 +212,8 @@ class _DayList extends StatelessWidget {
   final VoidCallback onCancelAdd;
 
   const _DayList({
-    required this.day,
+    required this.tasks,
+    required this.occurrences,
     required this.controller,
     required this.adding,
     required this.onCreate,
@@ -225,16 +222,11 @@ class _DayList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tasks = _tasksOn(controller.tasks, day,
-        completed: false, noRoutine: true);
+    final open = _listTasks(tasks, completed: false);
     // 已完成件排末尾、不可点（与月历完成点同一条口径，不按今天划线）。
-    final done = _tasksOn(controller.tasks, day,
-        completed: true, noRoutine: true);
+    final done = _listTasks(tasks, completed: true);
 
-    // 决议 24：例行在其发生日打点、只读（点开跳『编辑规则』）。
-    final occurrences = controller.occurrencesOn(day);
-
-    if (tasks.isEmpty && done.isEmpty && occurrences.isEmpty) {
+    if (open.isEmpty && done.isEmpty && occurrences.isEmpty) {
       return Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -278,7 +270,7 @@ class _DayList extends StatelessWidget {
                     },
                   ),
                 ),
-              for (final t in tasks)
+              for (final t in open)
                 TaskTile(
                   controller: controller,
                   task: t,

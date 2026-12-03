@@ -15,7 +15,10 @@ class AppDialog extends StatelessWidget {
   /// 弹窗内容。滚不滚由内容自己决定（长备注要滚，月历不滚）。
   final Widget child;
 
-  const AppDialog({super.key, required this.child});
+  /// 内容从上往下展开时，把顶部对齐到弹窗可用区域的上缘。
+  final bool anchorTop;
+
+  const AppDialog({super.key, required this.child, this.anchorTop = false});
 
   @override
   Widget build(BuildContext context) {
@@ -26,15 +29,19 @@ class AppDialog extends StatelessWidget {
     // 下限 160：键盘几乎占满屏时宁可卡片矮到只剩标题行，也不要一个负的上限
     // （BoxConstraints 收到负值会直接断言）。
     final maxH = math.max(160.0, math.min(size.height * 0.78, availableH - 40));
+    final horizontalInset = size.width < 480 ? 16.0 : 40.0;
 
     return Dialog(
+      alignment: anchorTop ? Alignment.topCenter : null,
       backgroundColor: theme.cardTheme.color,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       // 默认两侧各留 40dp：窄栏里会把卡片压到 160dp，月历七列每格只剩 22dp。
       // 窄容器收到 16dp，宽屏保持 40dp。
-      insetPadding: EdgeInsets.symmetric(
-        horizontal: size.width < 480 ? 16 : 40,
-        vertical: 24,
+      insetPadding: EdgeInsets.fromLTRB(
+        horizontalInset,
+        anchorTop ? math.max(24.0, (availableH - maxH) / 2) : 24,
+        horizontalInset,
+        24,
       ),
       child: ConstrainedBox(
         constraints: BoxConstraints(maxHeight: maxH, maxWidth: 420),
