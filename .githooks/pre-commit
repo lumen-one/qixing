@@ -1,0 +1,6 @@
+#!/bin/sh
+
+if command -v dart.bat >/dev/null 2>&1; then
+    exec dart.bat tool/check_review_replies.dart
+fi
+exec dart tool/check_review_replies.dart

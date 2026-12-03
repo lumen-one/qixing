@@ -276,7 +276,8 @@ $($diff -join [char]10)
     if ([string]::IsNullOrWhiteSpace($report)) {
         throw 'Pi 没有返回评审报告。'
     }
-    if (-not $report.TrimStart().StartsWith('# 文档评审') -or $report -match '[｜|]DSML[｜|]') {
+    if (-not $report.TrimStart().StartsWith('# 文档评审') -or
+        $report -match '[｜|]DSML[｜|]' -or $report -match '(?m)^\s*## 提交者回复[ \t]*\r?$') {
         throw 'Pi 没有返回有效的评审报告。可手动重跑评审。'
     }
     $reviewResult = $report
