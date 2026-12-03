@@ -1,12 +1,45 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qixing/application/plan_service.dart';
 import 'package:qixing/domain/plan.dart';
 import 'package:qixing/repository/markdown_plan_codec.dart';
+import 'package:qixing/repository/markdown_plan_repository.dart';
 import 'package:qixing/repository/memory_plan_repository.dart';
 import 'package:qixing/repository/plan_repository.dart';
 
 /// 今日编排（§6.11 / 附录 B.7）：格式往返 + 命令语义。
 void main() {
+  test('每日记录独立落盘，重读后按日保留', () async {
+    final dir = await Directory.systemTemp.createTemp('qixing-timeline-');
+    addTearDown(() => dir.delete(recursive: true));
+    final plan = PlanService(repo: MarkdownPlanRepository(dir.path));
+    final recordRepo = MarkdownPlanRepository(dir.path, dailyRecord: true);
+    final record = PlanService(repo: recordRepo);
+    final yesterday = DateTime(2026, 10, 21);
+    final today = DateTime(2026, 10, 22);
+    await plan.addEntry(yesterday, const PlanEntry(title: '原计划'));
+    await plan.setRepeatFrom(yesterday);
+    final planFile = File('${dir.path}${Platform.pathSeparator}编排.md');
+    final original = await planFile.readAsString();
+
+    await Future.wait([
+      record.addEntry(yesterday, const PlanEntry(title: '实际发生的事')),
+      record.addEntry(today, const PlanEntry(title: '今天的记录')),
+    ]);
+
+    final reloaded = PlanService(repo: recordRepo);
+    await reloaded.load();
+    expect(reloaded.entriesFor(yesterday).single.title, '实际发生的事');
+    expect(reloaded.entriesFor(today).single.title, '今天的记录');
+    expect(reloaded.repeatTemplate, isEmpty);
+    expect(await planFile.readAsString(), original);
+    expect(
+      await File('${dir.path}${Platform.pathSeparator}每日记录.md').readAsString(),
+      contains('### 2026-10-21'),
+    );
+  });
+
   group('MarkdownPlanCodec', () {
     const sample = '### 2026-10-22\n'
         '\n'

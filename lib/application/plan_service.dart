@@ -3,11 +3,11 @@ import 'dart:async';
 import '../domain/plan.dart';
 import '../repository/plan_repository.dart';
 
-/// 今日编排的应用服务（ui-interaction.md §6.11）。
+/// 按日时间轴的应用服务（panels/plan.md §6.11）。
 ///
 /// **与 TaskService 完全独立**：编排条目不是任务，这里不重锚调度、不发领域事件、
-/// 不碰 `.gtd/`。它只做三件事：读整份 `编排.md`、改一天、整份写回；外加一件只读的事——
-/// 给站点表递"所有未来到点的条目"（[allReminders]）。
+/// 不碰 `.gtd/`。编排与每日记录分别装配实例，编排实例还给站点表提供未来的条目
+/// （[allReminders]）。
 ///
 /// 每日循环（[repeatTemplate]）是同一份文件里的 `### 循环` 段：模板不生成副本，由
 /// [ensureRepeatFor] 在某一天还没有段时整份复制过去。改动只留在当天，模板只在
@@ -20,6 +20,7 @@ class PlanService {
   final PlanRepository repo;
 
   PlanDocument _doc = PlanDocument();
+  Future<void> _pending = Future.value();
 
   /// 编排变了（读盘 / 任何命令之后）。站点表协调者据此重挂整表——它不认识编排，
   /// 只认这个信号（决定卡 2026-10-29-plan-reminder）。
@@ -40,10 +41,10 @@ class PlanService {
   List<PlanEntry> get repeatTemplate => _doc.template;
 
   /// 读盘（启动 / 文件变更 / 回前台时调；幂等）。
-  Future<void> load() async {
-    _doc = _sorted(await repo.load());
-    _notifyChanged();
-  }
+  Future<void> load() => _enqueue(() async {
+        _doc = _sorted(await repo.load());
+        _notifyChanged();
+      });
 
   /// 某一天的条目；没有编排 → 空表。
   List<PlanEntry> entriesFor(DateTime day) {
@@ -115,17 +116,9 @@ class PlanService {
         return [...entries]..removeAt(index);
       });
 
-  /// 整日重写，保留传入的行序。沿用昨天时可保留空段，防止循环模板补回。
-  Future<void> setEntries(
-    DateTime day,
-    List<PlanEntry> entries, {
-    bool keepEmptyWhenRepeating = false,
-  }) =>
-      _mutate(
-        day,
-        (_) => entries,
-        keepEmptyWhenRepeating: keepEmptyWhenRepeating,
-      );
+  /// 整日重写，保留传入的行序。
+  Future<void> setEntries(DateTime day, List<PlanEntry> entries) =>
+      _mutate(day, (_) => entries);
 
   // ---- 每日循环 ----
 
@@ -133,33 +126,35 @@ class PlanService {
   ///
   /// **幂等**，启动 / 跨日 tick / 打开编排页都可以随便调：内存里已经有这一天（哪怕
   /// 是被删空的循环段）就直接返回，不读盘。
-  Future<bool> ensureRepeatFor(DateTime rawDay) async {
-    final day = planDay(rawDay);
-    final key = planDayKey(day);
-    if (_doc.template.isEmpty) return false;
-    if (hasDay(day)) return false;
-    // 内存说"没有"，可能只是另一个引擎刚写过：读一遍再判断。
-    final disk = await repo.load();
-    if (disk.template.isEmpty || _hasDayIn(disk, key)) {
-      _doc = _sorted(disk);
-      return false;
-    }
-    final next = _sorted(PlanDocument(
-      days: [
-        ...disk.days,
-        DayPlan(day: day, entries: disk.template, repeated: true),
-      ],
-      template: disk.template,
-    ));
-    await repo.save(next);
-    _doc = next;
-    _notifyChanged();
-    return true;
-  }
+  Future<bool> ensureRepeatFor(DateTime rawDay) => _enqueue(() async {
+        final day = planDay(rawDay);
+        final key = planDayKey(day);
+        if (_doc.template.isEmpty) return false;
+        if (hasDay(day)) return false;
+        // 内存说"没有"，可能只是另一个引擎刚写过：读一遍再判断。
+        final disk = await repo.load();
+        if (disk.template.isEmpty || _hasDayIn(disk, key)) {
+          _doc = _sorted(disk);
+          return false;
+        }
+        final next = _sorted(
+          PlanDocument(
+            days: [
+              ...disk.days,
+              DayPlan(day: day, entries: disk.template, repeated: true),
+            ],
+            template: disk.template,
+          ),
+        );
+        await repo.save(next);
+        _doc = next;
+        _notifyChanged();
+        return true;
+      });
 
   /// 给"今天 + 明天"各补一次（见 [ensureRepeatFor]），返回生成的天数。
   ///
-  /// 三天窗口里只有这两页会有循环内容：昨天是记录，不再补；更远的日子等它变成明天。
+  /// 循环只补今天和明天。昨天以及更早的日期保留原有内容。
   Future<int> ensureRepeatAround(DateTime today) async {
     final day = planDay(today);
     var created = 0;
@@ -173,97 +168,103 @@ class PlanService {
   /// 把 [day] 这一天的编排整份设为模板（开启 / 更新循环）。那天没有条目 → false。
   ///
   /// 同时给那天打上循环记号：它本身就是"照着模板落下来的"，删空之后也不该再补。
-  Future<bool> setRepeatFrom(DateTime rawDay) async {
-    final day = planDay(rawDay);
-    final key = planDayKey(day);
-    final disk = await repo.load();
-    List<PlanEntry>? source;
-    for (final d in disk.days) {
-      if (planDayKey(d.day) == key) {
-        source = d.entries;
-        break;
-      }
-    }
-    final entries = _normalize(source ?? const []);
-    if (entries.isEmpty) return false;
+  Future<bool> setRepeatFrom(DateTime rawDay) => _enqueue(() async {
+        final day = planDay(rawDay);
+        final key = planDayKey(day);
+        final disk = await repo.load();
+        List<PlanEntry>? source;
+        for (final d in disk.days) {
+          if (planDayKey(d.day) == key) {
+            source = d.entries;
+            break;
+          }
+        }
+        final entries = _normalize(source ?? const []);
+        if (entries.isEmpty) return false;
 
-    final next = _sorted(PlanDocument(
-      days: [
-        for (final d in disk.days)
-          planDayKey(d.day) == key
-              ? DayPlan(day: d.day, entries: d.entries, repeated: true)
-              : d,
-      ],
-      template: entries,
-    ));
-    await repo.save(next);
-    _doc = next;
-    _notifyChanged();
-    return true;
-  }
+        final next = _sorted(
+          PlanDocument(
+            days: [
+              for (final d in disk.days)
+                planDayKey(d.day) == key
+                    ? DayPlan(day: d.day, entries: d.entries, repeated: true)
+                    : d,
+            ],
+            template: entries,
+          ),
+        );
+        await repo.save(next);
+        _doc = next;
+        _notifyChanged();
+        return true;
+      });
 
   /// 关掉循环：删掉模板段，并抹掉所有日子的循环记号。
   ///
   /// **一条编排都不删**：已经生成的那几天原样留着，只是变回普通的一天。空的循环段
   /// （用户当天删光留下的）顺手丢掉——它存在的唯一理由就是挡下一次生成。
-  Future<void> clearRepeat() async {
-    final disk = await repo.load();
-    if (!disk.hasRepeat && !disk.days.any((d) => d.repeated)) return;
-    final next = _sorted(PlanDocument(
-      days: [
-        for (final d in disk.days)
-          if (!d.repeated)
-            d
-          else if (d.entries.isNotEmpty)
-            DayPlan(day: d.day, entries: d.entries),
-      ],
-    ));
-    await repo.save(next);
-    _doc = next;
-    _notifyChanged();
-  }
+  Future<void> clearRepeat() => _enqueue(() async {
+        final disk = await repo.load();
+        if (!disk.hasRepeat && !disk.days.any((d) => d.repeated)) return;
+        final next = _sorted(
+          PlanDocument(
+            days: [
+              for (final d in disk.days)
+                if (!d.repeated)
+                  d
+                else if (d.entries.isNotEmpty)
+                  DayPlan(day: d.day, entries: d.entries),
+            ],
+          ),
+        );
+        await repo.save(next);
+        _doc = next;
+        _notifyChanged();
+      });
 
   /// 读盘 → 换掉那一天 → 整份写回。空的一天不落段（文件保持干净），**循环生成的
   /// 日子例外**：那个空段是"这天已生成过"的唯一凭据。
   Future<void> _mutate(
     DateTime day,
-    List<PlanEntry> Function(List<PlanEntry>) change, {
-    bool keepEmptyWhenRepeating = false,
-  }) async {
-    final disk = await repo.load();
-    final keepEmpty = keepEmptyWhenRepeating && disk.hasRepeat;
-    final key = planDayKey(day);
-    final next = <DayPlan>[];
-    var found = false;
+    List<PlanEntry> Function(List<PlanEntry>) change,
+  ) =>
+      _enqueue(() async {
+        final disk = await repo.load();
+        final key = planDayKey(day);
+        final next = <DayPlan>[];
+        var found = false;
 
-    for (final d in disk.days) {
-      if (planDayKey(d.day) != key) {
-        next.add(d);
-        continue;
-      }
-      found = true;
-      final entries = _normalize(change(d.entries));
-      final repeated = d.repeated || keepEmpty;
-      if (entries.isNotEmpty || repeated) {
-        next.add(DayPlan(day: d.day, entries: entries, repeated: repeated));
-      }
-    }
+        for (final d in disk.days) {
+          if (planDayKey(d.day) != key) {
+            next.add(d);
+            continue;
+          }
+          found = true;
+          final entries = _normalize(change(d.entries));
+          if (entries.isNotEmpty || d.repeated) {
+            next.add(
+                DayPlan(day: d.day, entries: entries, repeated: d.repeated));
+          }
+        }
 
-    if (!found) {
-      final entries = _normalize(change(const []));
-      if (entries.isNotEmpty || keepEmpty) {
-        next.add(DayPlan(
-          day: planDay(day),
-          entries: entries,
-          repeated: keepEmpty,
-        ));
-      }
-    }
+        if (!found) {
+          final entries = _normalize(change(const []));
+          if (entries.isNotEmpty) {
+            next.add(DayPlan(day: planDay(day), entries: entries));
+          }
+        }
 
-    final doc = _sorted(PlanDocument(days: next, template: disk.template));
-    await repo.save(doc);
-    _doc = doc;
-    _notifyChanged();
+        final doc = _sorted(PlanDocument(days: next, template: disk.template));
+        await repo.save(doc);
+        _doc = doc;
+        _notifyChanged();
+      });
+
+  // 串行执行同一实例的读写，避免快速切换日期时，两次整份写回互相覆盖。
+  Future<T> _enqueue<T>(Future<T> Function() operation) {
+    final result = _pending.then((_) => operation());
+    _pending = result.then<void>((_) {}, onError: (Object _, StackTrace _) {});
+    return result;
   }
 
   static bool _hasDayIn(PlanDocument doc, String key) =>

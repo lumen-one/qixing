@@ -31,6 +31,7 @@ class LanSyncAdapter implements SyncPort {
     '主线.md',
     '记录.md',
     '编排.md',
+    '每日记录.md',
     '速记.md',
   ];
 

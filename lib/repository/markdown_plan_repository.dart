@@ -5,16 +5,22 @@ import 'markdown_plan_codec.dart';
 import 'plan_codec.dart';
 import 'plan_repository.dart';
 
-/// Markdown 实现：任务目录下单个 `编排.md`（附录 B.7）。
+/// Markdown 实现：任务目录下的编排或每日记录时间轴（附录 B.7）。
 class MarkdownPlanRepository implements PlanRepository {
   final String dirPath;
   final PlanCodec codec;
+  final bool dailyRecord;
   final List<String> _warnings = [];
   final File _file;
 
-  MarkdownPlanRepository(this.dirPath, {PlanCodec? codec})
-      : codec = codec ?? MarkdownPlanCodec(),
-        _file = File('$dirPath${Platform.pathSeparator}编排.md');
+  MarkdownPlanRepository(
+    this.dirPath, {
+    PlanCodec? codec,
+    this.dailyRecord = false,
+  })  : codec = codec ?? MarkdownPlanCodec(),
+        _file = File(
+          '$dirPath${Platform.pathSeparator}${dailyRecord ? '每日记录.md' : '编排.md'}',
+        );
 
   @override
   List<String> get warnings => List.unmodifiable(_warnings);
@@ -27,9 +33,11 @@ class MarkdownPlanRepository implements PlanRepository {
       final raw = await _file.readAsString();
       final result = codec.decode(raw);
       _warnings.addAll(result.warnings);
-      return PlanDocument(days: result.days, template: result.template);
+      return dailyRecord
+          ? PlanDocument(days: _recordDays(result.days))
+          : PlanDocument(days: result.days, template: result.template);
     } catch (e) {
-      _warnings.add('编排.md: $e');
+      _warnings.add('${_file.path}: $e');
       return PlanDocument();
     }
   }
@@ -38,7 +46,15 @@ class MarkdownPlanRepository implements PlanRepository {
   Future<void> save(PlanDocument doc) async {
     await _file.parent.create(recursive: true);
     await _file.writeAsString(
-      codec.encode(doc.days, template: doc.template),
+      dailyRecord
+          ? codec.encode(_recordDays(doc.days))
+          : codec.encode(doc.days, template: doc.template),
     );
   }
+
+  List<DayPlan> _recordDays(List<DayPlan> days) => [
+        for (final day in days)
+          if (day.entries.isNotEmpty)
+            DayPlan(day: day.day, entries: day.entries),
+      ];
 }

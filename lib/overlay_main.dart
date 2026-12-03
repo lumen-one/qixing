@@ -103,6 +103,10 @@ Future<_OverlayCore> _assembleOverlayCore() async {
     repo: MarkdownPlanRepository(resolved.taskDir),
   );
   await plans.load();
+  final dailyRecords = PlanService(
+    repo: MarkdownPlanRepository(resolved.taskDir, dailyRecord: true),
+  );
+  await dailyRecords.load();
   // 每日循环（panels/plan.md『每日循环』）：两个引擎都会生成，幂等——模板一样，
   // 生成出来的内容一样；谁先起来都不会让今天空着。
   await plans.ensureRepeatAround(DateTime.now());
@@ -129,6 +133,7 @@ Future<_OverlayCore> _assembleOverlayCore() async {
     mainlineService: mainlines,
     logBookService: logBooks,
     planService: plans,
+    dailyRecordService: dailyRecords,
     branchService: branches,
     speedNoteService: speedNotes,
     settingsPort: FileSettingsPort(resolved.taskDir),

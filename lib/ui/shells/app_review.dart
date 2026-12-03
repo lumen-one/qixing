@@ -101,14 +101,18 @@ class _AppMonthReviewState extends State<AppMonthReview> {
         );
         final last = DateTime(_month.year, _month.month + 1, 0).day;
         final plans = <int, List<PlanEntry>>{};
+        final records = <int, List<PlanEntry>>{};
         for (var day = 1; day <= last; day++) {
           final date = DateTime(_month.year, _month.month, day);
           if (date.isAfter(today)) break;
           final entries = controller.planEntriesFor(date);
           if (entries.isNotEmpty) plans[day] = entries;
+          final recorded = controller.planEntriesFor(date, dailyRecord: true);
+          if (recorded.isNotEmpty) records[day] = recorded;
         }
         final activity = {
           ...plans.keys,
+          ...records.keys,
           ...data.noteDots,
           ...data.segmentBands.keys,
           ...data.completedByDay.keys,
@@ -309,6 +313,7 @@ class _AppMonthReviewState extends State<AppMonthReview> {
                   day: DateTime(_month.year, _month.month, selectedDay),
                   now: now,
                   plan: plans[selectedDay] ?? const [],
+                  records: records[selectedDay] ?? const [],
                   band: _band(data.segmentBands[selectedDay], palette),
                 )
               else
@@ -470,6 +475,7 @@ class _AppMonthReviewState extends State<AppMonthReview> {
     required DateTime day,
     required DateTime now,
     required List<PlanEntry> plan,
+    required List<PlanEntry> records,
     required Color? band,
   }) {
     final theme = Theme.of(context);
@@ -517,6 +523,8 @@ class _AppMonthReviewState extends State<AppMonthReview> {
               ]),
             _section(theme, '每日记录', [
               _dailyNoteRow(theme, day, detail.note),
+              for (final entry in records)
+                _entry(theme, entry.timeText ?? '—', entry.title),
               for (final segment in detail.segments)
                 Padding(
                   padding: const EdgeInsets.only(top: 6),

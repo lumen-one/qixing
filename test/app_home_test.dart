@@ -33,6 +33,7 @@ void main() {
         repo: logBookRepo ?? MemoryLogBookRepository(),
       ),
       planService: PlanService(repo: MemoryPlanRepository()),
+      dailyRecordService: PlanService(repo: MemoryPlanRepository()),
     );
     await controller.logBookService!.load();
     return controller;
@@ -327,6 +328,12 @@ void main() {
     final recordDay = DateTime(month.year, month.month, 3);
     final planDay = DateTime(month.year, month.month, 4);
     await controller.setDailyNote(recordDay, '记录这一天');
+    await controller.setPlanEntries(
+        recordDay,
+        const [
+          PlanEntry(title: '实际做完的事', minutesOfDay: 540),
+        ],
+        dailyRecord: true);
     await controller.setPlanEntries(planDay, const [
       PlanEntry(title: '有时刻的编排', minutesOfDay: 510),
       PlanEntry(title: '无时刻的编排'),
@@ -347,6 +354,7 @@ void main() {
     expect(find.text('08:30'), findsOneWidget);
     expect(find.text('有时刻的编排'), findsOneWidget);
     expect(find.text('无时刻的编排'), findsOneWidget);
+    expect(find.text('实际做完的事'), findsNothing);
     expect(find.text('在首页定位'), findsNothing);
 
     await tester.tap(
@@ -356,6 +364,7 @@ void main() {
     expect(find.text('有时刻的编排'), findsNothing);
     expect(find.text('每日记录'), findsOneWidget);
     expect(find.text('记录这一天'), findsOneWidget);
+    expect(find.text('实际做完的事'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('index-next')));
     await tester.pumpAndSettle();

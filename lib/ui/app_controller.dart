@@ -34,10 +34,8 @@ import 'theme.dart';
 
 /// 编排那块覆盖页的两个视图（ui-interaction.md §6.11 / §6.12）。
 ///
-/// 同一块壳、两套互不相干的数据：时间轴（编排）与文件夹（支线）。落哪个视图由
-/// **入口**决定——今日页到顶下拉落 [plan]，日期行右端那颗按钮落 [branch]；
-/// 页头切换只改这一次打开，下次进来重新按入口算。
-enum ArrangeView { plan, branch }
+/// 覆盖页的三个视图。今日页到顶下拉打开编排，日期行按钮打开支线。
+enum ArrangeView { plan, dailyRecord, branch }
 
 /// 面板起不来时唯一的那句话（`docs/ui-interaction.md` §10）。
 ///
@@ -66,8 +64,11 @@ class AppController extends ChangeNotifier {
 
   /// 编排服务（ui-interaction.md §6.11；null = 未装配，下拉不进）。
   ///
-  /// 同样与 [service] 并列：编排条目不是任务，不参与调度、不响提醒。
+  /// 与 [service] 并列，编排条目仅用于时间轴与到点提醒。
   final PlanService? planService;
+
+  /// 每日记录使用独立的时间轴服务。
+  final PlanService? dailyRecordService;
 
   /// 支线服务（ui-interaction.md §6.12；null = 未装配，日期行那颗按钮不出现）。
   ///
@@ -138,6 +139,7 @@ class AppController extends ChangeNotifier {
   ShownNotification? _lastReminder;
   StreamSubscription<DomainEvent>? _sub;
   StreamSubscription<DomainEvent>? _routineSub;
+  StreamSubscription<void>? _dailyRecordSub;
   StreamSubscription<ShownNotification>? _notifSub;
   Timer? _timer;
   bool _ticking = false;
@@ -332,9 +334,12 @@ class AppController extends ChangeNotifier {
 
   ArrangeView get arrangeView => _arrangeView;
 
-  /// 页头切换（编排 ↔ 支线）：只换这一页里显示什么，不动数据、不改开合。
+  /// 页头切换只更新显示的视图。
   void showArrangeView(ArrangeView view) {
-    if (_arrangeView == view) return;
+    if (_arrangeView == view ||
+        (view == ArrangeView.dailyRecord && !hasDailyRecords)) {
+      return;
+    }
     _arrangeView = view;
     notifyListeners();
   }
@@ -891,6 +896,7 @@ class AppController extends ChangeNotifier {
     this.mainlineService,
     this.logBookService,
     this.planService,
+    this.dailyRecordService,
     this.branchService,
     this.speedNoteService,
     this.settingsPort,
@@ -908,6 +914,7 @@ class AppController extends ChangeNotifier {
   }) {
     _sub = service.events.listen((_) => notifyListeners());
     _routineSub = routineService?.events.listen((_) => notifyListeners());
+    _dailyRecordSub = dailyRecordService?.changes.listen((_) => notifyListeners());
     // 桌面：NotificationPort 的"托盘"就是本应用窗口，回流渲染成弹窗。
     _notifSub = notificationSurface?.listen((shown) {
       _lastReminder = shown;
@@ -943,6 +950,7 @@ class AppController extends ChangeNotifier {
     } catch (_) {
       // 编排读失败不阻塞启动：今日页照样能下拉，只是时间轴先空着
     }
+    await _loadDailyRecords();
     try {
       await branchService?.load();
     } catch (_) {
@@ -1041,6 +1049,7 @@ class AppController extends ChangeNotifier {
     _timer?.cancel();
     _sub?.cancel();
     _routineSub?.cancel();
+    _dailyRecordSub?.cancel();
     _notifSub?.cancel();
     planPull.dispose();
     planDragging.dispose();
@@ -1308,31 +1317,41 @@ class AppController extends ChangeNotifier {
   // ---- 今日编排（§6.11）----
 
   bool get hasPlan => planService != null;
+  bool get hasDailyRecords => dailyRecordService != null;
 
-  /// 某一天的编排条目（行序就是顺序）；未装配 → 空表。
-  List<PlanEntry> planEntriesFor(DateTime day) =>
-      planService?.entriesFor(day) ?? const [];
+  /// 某一天的时间轴条目，按文件行序返回。
+  List<PlanEntry> planEntriesFor(DateTime day, {bool dailyRecord = false}) =>
+      _timelineService(dailyRecord)?.entriesFor(day) ?? const [];
 
-  Future<void> addPlanEntry(DateTime day, PlanEntry entry) =>
-      _planCommand((svc) => svc.addEntry(day, entry));
+  Future<void> addPlanEntry(
+    DateTime day,
+    PlanEntry entry, {
+    bool dailyRecord = false,
+  }) =>
+      _timelineCommand(dailyRecord, (svc) => svc.addEntry(day, entry));
 
-  Future<void> updatePlanEntry(DateTime day, int index, PlanEntry next) =>
-      _planCommand((svc) => svc.updateEntry(day, index, next));
+  Future<void> updatePlanEntry(
+    DateTime day,
+    int index,
+    PlanEntry next, {
+    bool dailyRecord = false,
+  }) =>
+      _timelineCommand(dailyRecord, (svc) => svc.updateEntry(day, index, next));
 
-  Future<void> removePlanEntry(DateTime day, int index) =>
-      _planCommand((svc) => svc.removeEntry(day, index));
+  Future<void> removePlanEntry(
+    DateTime day,
+    int index, {
+    bool dailyRecord = false,
+  }) =>
+      _timelineCommand(dailyRecord, (svc) => svc.removeEntry(day, index));
 
   /// 整日重写（拖动改顺序）。
   Future<void> setPlanEntries(
     DateTime day,
     List<PlanEntry> entries, {
-    bool keepEmptyWhenRepeating = false,
+    bool dailyRecord = false,
   }) =>
-      _planCommand((svc) => svc.setEntries(
-            day,
-            entries,
-            keepEmptyWhenRepeating: keepEmptyWhenRepeating,
-          ));
+      _timelineCommand(dailyRecord, (svc) => svc.setEntries(day, entries));
 
   /// 每日循环的模板；空 = 没开（panels/plan.md『每日循环』）。
   List<PlanEntry> get planRepeatTemplate =>
@@ -1371,11 +1390,25 @@ class AppController extends ChangeNotifier {
     if (created > 0) notifyListeners();
   }
 
-  Future<void> _planCommand(Future<void> Function(PlanService svc) op) async {
-    final svc = planService;
+  PlanService? _timelineService(bool dailyRecord) =>
+      dailyRecord ? dailyRecordService : planService;
+
+  Future<void> _timelineCommand(
+    bool dailyRecord,
+    Future<void> Function(PlanService svc) op,
+  ) async {
+    final svc = _timelineService(dailyRecord);
     if (svc == null) return;
     await op(svc);
-    notifyListeners();
+    if (!dailyRecord) notifyListeners();
+  }
+
+  Future<void> _loadDailyRecords() async {
+    try {
+      await dailyRecordService?.load();
+    } catch (_) {
+      // 读失败时保留上一次加载的记录。
+    }
   }
 
   // ---- 支线（§6.12）----
@@ -1705,6 +1738,7 @@ class AppController extends ChangeNotifier {
     } catch (_) {
       // 读失败保留上次内存态
     }
+    await _loadDailyRecords();
     // 支线同理（`支线.md` 也是整份由应用维护的那一类）。
     try {
       await branchService?.load();

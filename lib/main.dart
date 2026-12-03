@@ -107,6 +107,10 @@ Future<void> main() async {
   // 读失败不阻塞启动（时间轴先空着，回前台再读一次）。
   final planService = PlanService(repo: MarkdownPlanRepository(taskDir));
   await planService.load();
+  final dailyRecords = PlanService(
+    repo: MarkdownPlanRepository(taskDir, dailyRecord: true),
+  );
+  await dailyRecords.load();
   // 每日循环（panels/plan.md『每日循环』）：今天和明天没有段就照模板落一份。
   // 放在启动这一趟里，`landOnPlanForToday` 才认得出"今天已经排过"。
   await planService.ensureRepeatAround(DateTime.now());
@@ -160,6 +164,7 @@ Future<void> main() async {
     mainlineService: mainlineService,
     logBookService: logBookService,
     planService: planService,
+    dailyRecordService: dailyRecords,
     branchService: branchService,
     speedNoteService: speedNoteService,
     settingsPort: FileSettingsPort(taskDir),
