@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:qixing/application/branch_service.dart';
 import 'package:qixing/application/settings.dart';
 import 'package:qixing/application/task_service.dart';
 import 'package:qixing/domain/task.dart';
 import 'package:qixing/domain/time_context.dart';
 import 'package:qixing/overlay_main.dart';
+import 'package:qixing/repository/memory_branch_repository.dart';
 import 'package:qixing/repository/memory_task_repository.dart';
 import 'package:qixing/scheduler/slack_scheduler.dart';
 import 'package:qixing/ui/app_controller.dart';
@@ -32,7 +34,10 @@ void main() {
         .setMockMethodCallHandler(OverlayBridge.channel, null);
   });
 
-  AppController makeController({AppSettings? settings}) {
+  AppController makeController({
+    AppSettings? settings,
+    BranchService? branchService,
+  }) {
     final svc = TaskService(
       repo: MemoryTaskRepository(),
       scheduler: const SlackScheduler(),
@@ -42,6 +47,7 @@ void main() {
     return AppController(
       service: svc,
       taskDir: '/tmp/tasks',
+      branchService: branchService,
       settingsPort: settings == null ? null : _MemorySettingsPort(settings),
     );
   }
@@ -55,6 +61,61 @@ void main() {
       (_) {},
     );
   }
+
+  testWidgets('快记向上选支线，保存同一件散件后恢复默认入池', (tester) async {
+    final branches = BranchService(repo: MemoryBranchRepository());
+    await branches.addBranch('副业');
+    final controller = makeController(branchService: branches);
+    await tester.pumpWidget(MaterialApp(
+      home: OverlayPanelShell(controller: controller, bridge: OverlayBridge()),
+    ));
+    await tester.pumpAndSettle();
+
+    sendOverlayCall(const MethodCall('quickNoteOpen', {'x': 750, 'y': 240}));
+    await tester.pumpAndSettle();
+    final field = find.byType(TextField);
+    final branchButton = find.byTooltip('归到支线');
+    final saveButton = find.byTooltip('保存');
+    expect(
+      tester.getCenter(branchButton).dx,
+      lessThan(tester.getCenter(saveButton).dx),
+    );
+
+    await tester.enterText(field, '写落地页');
+    await tester.tap(branchButton);
+    await tester.pumpAndSettle();
+    final option = find.text('副业');
+    expect(
+      tester.getBottomLeft(option).dy,
+      lessThan(tester.getTopLeft(field).dy),
+    );
+
+    await tester.tapAt(const Offset(12, 12));
+    await tester.pumpAndSettle();
+    expect(option, findsNothing);
+    expect(tester.widget<TextField>(field).controller?.text, '写落地页');
+    await tester.tap(branchButton);
+    await tester.pumpAndSettle();
+    await tester.tap(option);
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(field).focusNode?.hasFocus, isTrue);
+    expect(find.text('归到：副业'), findsOneWidget);
+    expect(controller.service.tasks, isEmpty);
+
+    await tester.tap(saveButton);
+    await tester.pumpAndSettle();
+    final task = controller.service.tasks.single;
+    expect(task.title, '写落地页');
+    expect(task.deadline, isNull);
+    expect(branches.branches.single.entries.single.taskId, task.id);
+    expect(find.text('归到：副业'), findsNothing);
+
+    await tester.enterText(field, '再记一条');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(controller.service.tasks, hasLength(2));
+    expect(branches.branches.single.entries.single.taskId, task.id);
+  });
 
   testWidgets('展开：渲染今日清单面板（与应用内共用同一份 SidePanel）', (tester) async {
     final controller = makeController();

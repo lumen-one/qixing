@@ -1413,8 +1413,10 @@ class AppController extends ChangeNotifier {
   Future<void> removeBranch(int index) =>
       _branchCommand((svc) => svc.removeBranch(index));
 
-  Future<void> addTaskToBranch(int index, String taskId) =>
-      _branchCommand((svc) => svc.addTask(index, taskId));
+  Future<void> addTaskToBranch(int index, String taskId,
+          {String? expectedName}) =>
+      _branchCommand(
+          (svc) => svc.addTask(index, taskId, expectedName: expectedName));
 
   Future<void> removeTaskFromBranch(int index, String taskId) =>
       _branchCommand((svc) => svc.removeTask(index, taskId));

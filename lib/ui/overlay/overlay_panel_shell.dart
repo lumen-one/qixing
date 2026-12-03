@@ -310,8 +310,23 @@ class _OverlayPanelShellState extends State<OverlayPanelShell>
     }
   }
 
-  /// 快记提交：三无入池，与隐私条（§6.5）同一条命令。
-  Future<void> _quickSubmit(String title) => _c.createTask(title: title);
+  /// 先保存三无任务，成功后再把它的 id 挂到所选支线。
+  Future<String?> _quickSubmit(
+      String title, ({int index, String name})? branch) async {
+    final task = await _c.createTask(title: title);
+    if (_c.service.persistFailures
+        .any((failure) => failure.startsWith('${task.id}:'))) {
+      throw StateError('快记任务未能落盘');
+    }
+    if (branch == null) return null;
+    try {
+      await _c.addTaskToBranch(branch.index, task.id, expectedName: branch.name);
+      return null;
+    } catch (error) {
+      debugPrint('快记归入支线失败：${error.runtimeType}');
+      return '已入池，归入支线失败。可从任务菜单重试。';
+    }
+  }
 
   /// 收输入条：摘面板窗口（原生顺手让把手回来）。
   Future<void> _closeQuickNote() async {
@@ -527,6 +542,9 @@ class _OverlayPanelShellState extends State<OverlayPanelShell>
           backgroundColor: Colors.transparent,
           body: QuickNoteLayer(
             origin: quickOrigin,
+            branchNames: _c.hasBranches
+                ? [for (final branch in _c.branches) branch.name]
+                : null,
             onSubmit: _quickSubmit,
             onClose: _closeQuickNote,
           ),

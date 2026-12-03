@@ -19,7 +19,10 @@ void main() {
         body: QuickNoteLayer(
           // 从右侧边缘的落点起飞（模拟停靠右边时的松手位置）。
           origin: const Offset(360, 400),
-          onSubmit: onSubmit,
+          onSubmit: (title, _) async {
+            await onSubmit(title);
+            return null;
+          },
           onClose: onClose,
         ),
       ),

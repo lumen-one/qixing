@@ -51,8 +51,15 @@ class BranchService {
       });
 
   /// 把一件任务加进第 [index] 条支线；已经在里面就什么都不做。
-  Future<void> addTask(int index, String taskId) => _mutate((list) {
-        if (index < 0 || index >= list.length) return list;
+  /// [expectedName] 供跨步骤的选择校验，避免段序变动后加到另一条线。
+  Future<void> addTask(int index, String taskId, {String? expectedName}) =>
+      _mutate((list) {
+        final inRange = index >= 0 && index < list.length;
+        if (expectedName != null &&
+            (!inRange || list[index].name != expectedName)) {
+          throw StateError('所选支线已变更');
+        }
+        if (!inRange) return list;
         final branch = list[index];
         if (branch.contains(taskId)) return list;
         final entry = BranchEntry(

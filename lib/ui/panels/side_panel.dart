@@ -774,18 +774,22 @@ class _PullOverlayRevealState extends State<PullOverlayReveal>
 /// 拖出头快记（§6.8）：方块从松手处滑到屏幕正中，再展开成一条输入框。
 ///
 /// 只在系统级悬浮面板里用（宿主 `OverlayPanelShell`）。**没有遮罩**——底下的 App
-/// 照常可见，但整层吞掉触摸（点外部即收起），否则旁边一点就跑到别的 App 里去了。
-/// 提交走 [onSubmit]，落地与隐私条同一条命令（三无入池）。
+/// 照常可见，但整层吞掉触摸，否则旁边一点就跑到别的 App 里去了。
 class QuickNoteLayer extends StatefulWidget {
   /// 松手落点（逻辑像素，屏幕坐标）——原生方块交出来的位置。
   final Offset origin;
 
-  final Future<void> Function(String) onSubmit;
+  /// 按支线文件的段序列出名称。null 表示宿主未装配支线。
+  final List<String>? branchNames;
+
+  /// 返回任务已保存后的归入失败提示，完整成功时返回 null。
+  final Future<String?> Function(String, ({int index, String name})?) onSubmit;
   final VoidCallback onClose;
 
   const QuickNoteLayer({
     super.key,
     required this.origin,
+    this.branchNames,
     required this.onSubmit,
     required this.onClose,
   });
@@ -808,6 +812,10 @@ class _QuickNoteLayerState extends State<QuickNoteLayer>
   /// 一个尺寸还在变的输入框上，IME 有时不弹。
   bool _expanded = false;
   bool _justSent = false;
+  bool _submitting = false;
+  bool _pickerOpen = false;
+  ({int index, String name})? _branch;
+  String? _submitMessage;
   Timer? _checkTimer;
 
   @override
@@ -837,17 +845,41 @@ class _QuickNoteLayerState extends State<QuickNoteLayer>
   }
 
   Future<void> _submit() async {
-    final title = _text.text.trim();
-    if (title.isEmpty) return;
-    _text.clear();
-    await widget.onSubmit(title);
-    if (!mounted) return;
-    setState(() => _justSent = true);
+    final draft = _text.text;
+    final title = draft.trim();
+    if (title.isEmpty || _submitting) return;
     _checkTimer?.cancel();
-    _checkTimer = Timer(const Duration(milliseconds: 1200), () {
-      if (mounted) setState(() => _justSent = false);
+    setState(() {
+      _submitting = true;
+      _justSent = false;
+      _pickerOpen = false;
+      _submitMessage = null;
     });
-    // 连记：焦点留在输入框里，键盘不落。
+    String? message;
+    try {
+      message = await widget.onSubmit(title, _branch);
+    } catch (error) {
+      debugPrint('快记保存失败：${error.runtimeType}');
+      if (!mounted) return;
+      setState(() {
+        _submitting = false;
+        _submitMessage = '保存失败，草稿仍在。';
+      });
+      return;
+    }
+    if (!mounted) return;
+    if (_text.text == draft) _text.clear();
+    setState(() {
+      _submitting = false;
+      _branch = null;
+      _submitMessage = message;
+      _justSent = message == null;
+    });
+    if (_justSent) {
+      _checkTimer = Timer(const Duration(milliseconds: 1200), () {
+        if (mounted) setState(() => _justSent = false);
+      });
+    }
     _focus.requestFocus();
   }
 
@@ -859,14 +891,23 @@ class _QuickNoteLayerState extends State<QuickNoteLayer>
     final center = Offset(mq.size.width / 2, mq.size.height / 2);
     final barWidth =
         math.min(_maxBarWidth, math.max(_box, mq.size.width - 48));
+    final aboveBar = center.dy - _box / 2 - 8;
+    final availableHeight =
+        (aboveBar - mq.padding.top - 8).clamp(0.0, 240.0);
 
     return Stack(
       children: [
-        // 点外部 = 丢弃草稿收起。behavior.opaque 让它吞掉整层触摸。
+        // behavior.opaque 让它吞掉整层触摸。
         Positioned.fill(
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onTap: widget.onClose,
+            onTap: () {
+              if (_pickerOpen) {
+                setState(() => _pickerOpen = false);
+              } else {
+                widget.onClose();
+              }
+            },
             child: const SizedBox.expand(),
           ),
         ),
@@ -900,12 +941,46 @@ class _QuickNoteLayerState extends State<QuickNoteLayer>
                       ),
                     ],
                   ),
-                  child: _expanded ? _buildField() : _buildBlock(),
+                  child: _expanded
+                      ? TextFieldTapRegion(child: _buildField())
+                      : _buildBlock(),
                 ),
               ),
             );
           },
         ),
+        if (_expanded &&
+            availableHeight > 0 &&
+            (_pickerOpen || _submitMessage != null || _branch != null))
+          Positioned(
+            left: center.dx - barWidth / 2,
+            top: aboveBar - availableHeight,
+            width: barWidth,
+            height: availableHeight,
+            child: Align(
+              alignment: Alignment.bottomRight,
+              child: TextFieldTapRegion(
+                child: Material(
+                  color: Theme.of(context).cardTheme.color ??
+                      Theme.of(context).colorScheme.surface,
+                  elevation: 6,
+                  borderRadius: BorderRadius.circular(16),
+                  clipBehavior: Clip.antiAlias,
+                  child: _pickerOpen
+                      ? _buildBranchPicker()
+                      : Padding(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 12, vertical: 8),
+                          child: Text(
+                            _submitMessage ?? '归到：${_branch!.name}',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                ),
+              ),
+            ),
+          ),
       ],
     );
   }
@@ -925,6 +1000,7 @@ class _QuickNoteLayerState extends State<QuickNoteLayer>
             focusNode: _focus,
             autofocus: true,
             textInputAction: TextInputAction.done,
+            onEditingComplete: () {},
             onSubmitted: (_) => _submit(),
             decoration: const InputDecoration(
               hintText: '记一条，回车入池',
@@ -933,6 +1009,16 @@ class _QuickNoteLayerState extends State<QuickNoteLayer>
             ),
           ),
         ),
+        if (widget.branchNames != null)
+          IconButton(
+            tooltip: '归到支线',
+            isSelected: _pickerOpen || _branch != null,
+            icon: const Icon(Icons.call_split),
+            selectedIcon: Icon(Icons.call_split, color: AppColors.accent),
+            onPressed: _submitting
+                ? null
+                : () => setState(() => _pickerOpen = !_pickerOpen),
+          ),
         _justSent
             ? IconButton(
                 icon: Icon(Icons.check_circle_outline,
@@ -940,12 +1026,56 @@ class _QuickNoteLayerState extends State<QuickNoteLayer>
                 onPressed: null,
               )
             : IconButton(
+                tooltip: '保存',
                 icon: Icon(Icons.arrow_upward, color: AppColors.accent),
-                onPressed: _submit,
+                onPressed: _submitting ? null : _submit,
               ),
         const SizedBox(width: 4),
       ],
     );
+  }
+
+  Widget _buildBranchPicker() {
+    final names = widget.branchNames!;
+    return ListView(
+      primary: false,
+      shrinkWrap: true,
+      padding: EdgeInsets.zero,
+      children: [
+        if (names.isEmpty)
+          const ListTile(dense: true, title: Text('还没有支线'))
+        else
+          for (final (index, name) in names.indexed)
+            ListTile(
+              dense: true,
+              title: Text(
+                names.indexOf(name) == names.lastIndexOf(name)
+                    ? name
+                    : '$name（第 ${index + 1} 条）',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              trailing: _branch == (index: index, name: name)
+                  ? const Icon(Icons.check)
+                  : null,
+              onTap: () => _pickBranch((index: index, name: name)),
+            ),
+        ListTile(
+          dense: true,
+          title: const Text('仅入池'),
+          trailing: _branch == null ? const Icon(Icons.check) : null,
+          onTap: () => _pickBranch(null),
+        ),
+      ],
+    );
+  }
+
+  void _pickBranch(({int index, String name})? branch) {
+    setState(() {
+      _branch = branch;
+      _pickerOpen = false;
+      _submitMessage = null;
+    });
   }
 }
 
