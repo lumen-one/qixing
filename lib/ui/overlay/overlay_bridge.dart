@@ -82,8 +82,18 @@ class OverlayBridge {
           velocity: (m['velocity'] as num?)?.toDouble() ?? 0,
         ));
       }
-      // 快记（§6.8）：进方块态 / 回拖取消。
-      if (call.method == 'quickNoteStart') _drags.add(const QuickNoteStart());
+      // 快记（§6.8）：坐标是方块中心，相对面板窗口。
+      if (call.arguments case {'x': final num x, 'y': final num y}) {
+        final position = Offset(x.toDouble(), y.toDouble());
+        switch (call.method) {
+          case 'quickNoteStart':
+            _drags.add(QuickNoteStart(position));
+          case 'quickNoteMove':
+            _drags.add(QuickNoteMove(position));
+          case 'quickNoteOpen':
+            _drags.add(QuickNoteOpen(position));
+        }
+      }
       if (call.method == 'quickNoteCancel') _drags.add(const QuickNoteCancel());
       // 冷启动预热（§6.0）：原生已把面板窗口挂上（屏外、不接触摸），
       // 这里在 progress=0 下把树建好；真拉开时只剩 setState。
@@ -93,14 +103,6 @@ class OverlayBridge {
       // 系统返回键（原生扣下来的 `KEYCODE_BACK`）。
       if (call.method == 'panelBack') _backs.add(null);
 
-      // 松手：落点（逻辑像素）交给 Dart，方块由这里接管飞向屏幕中央。
-      if (call.method == 'quickNoteOpen' && call.arguments is Map) {
-        final m = Map<String, Object?>.from(call.arguments as Map);
-        _drags.add(QuickNoteOpen(Offset(
-          (m['x'] as num?)?.toDouble() ?? 0,
-          (m['y'] as num?)?.toDouble() ?? 0,
-        )));
-      }
       return null;
     });
   }
@@ -175,9 +177,18 @@ class PanelDragEnd extends OverlayDragEvent {
   const PanelDragEnd(this.open, {this.velocity = 0});
 }
 
-/// 进了快记态：把手窗口已变成跟手方块，面板要让位（ui-interaction.md §6.8）。
+/// 进入快记态：面板淡出，方块在 [position] 进场。
 class QuickNoteStart extends OverlayDragEvent {
-  const QuickNoteStart();
+  final Offset position;
+
+  const QuickNoteStart(this.position);
+}
+
+/// 快记方块跟手移动。
+class QuickNoteMove extends OverlayDragEvent {
+  final Offset position;
+
+  const QuickNoteMove(this.position);
 }
 
 /// 快记被回拖取消：方块缩回白条，面板恢复跟手。
@@ -185,7 +196,7 @@ class QuickNoteCancel extends OverlayDragEvent {
   const QuickNoteCancel();
 }
 
-/// 快记松手：[position] = 落点（逻辑像素，屏幕坐标），方块由这里接管。
+/// 快记松手：方块从 [position] 飞向屏幕中央。
 class QuickNoteOpen extends OverlayDragEvent {
   final Offset position;
 

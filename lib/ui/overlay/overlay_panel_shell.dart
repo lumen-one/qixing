@@ -42,11 +42,14 @@ class _OverlayPanelShellState extends State<OverlayPanelShell>
   bool _expanded = true; // 原生 notifyReady 后会立刻纠正
   bool _dockedRight = true;
 
-  /// 快记态（§6.8）：原生已把把手换成跟手方块，面板让位（淡出、不摘窗口）。
+  /// 快记态（§6.8）：方块跟手，面板在同一个窗口内淡出。
   bool _quickDrag = false;
 
-  /// 快记松手后的落点：非 null = 输入条阶段（方块已交给 [QuickNoteLayer]）。
-  Offset? _quickOrigin;
+  bool _quickOpen = false;
+  bool get _quickActive => _quickDrag || _quickOpen;
+
+  /// 跟手坐标单独通知方块，拖动时无需重建背后的面板。
+  final _quickPosition = ValueNotifier(Offset.zero);
 
   /// 上一次上报给原生的面板宽（逻辑像素）：变了才上报，别每帧刷通道。
   double? _reportedPanelWidth;
@@ -104,7 +107,7 @@ class _OverlayPanelShellState extends State<OverlayPanelShell>
         if (!s.expanded) {
           // 收起 = 跟手/快记都结束（原生已经摘窗口，别留着残影）。
           _quickDrag = false;
-          _quickOrigin = null;
+          _quickOpen = false;
           _dragProgress = null;
           // 这一轮定位结束：下次展开不落回上一条通知的目标。
           _pendingFocus = null;
@@ -153,6 +156,7 @@ class _OverlayPanelShellState extends State<OverlayPanelShell>
     _focusSub?.cancel();
     _backSub?.cancel();
     _stateSub?.cancel();
+    _quickPosition.dispose();
     _settleCtrl.dispose();
     _c.removeListener(_onChange);
     _pageCtrl.dispose();
@@ -213,7 +217,7 @@ class _OverlayPanelShellState extends State<OverlayPanelShell>
       return;
     }
     // 快记输入条：面板这时本来就不在，先摘它。
-    if (_quickOrigin != null) {
+    if (_quickOpen) {
       unawaited(_closeQuickNote());
       return;
     }
@@ -252,7 +256,7 @@ class _OverlayPanelShellState extends State<OverlayPanelShell>
     setState(() {
       _expanded = false;
       _quickDrag = false;
-      _quickOrigin = null;
+      _quickOpen = false;
     });
     await widget.bridge.collapse();
   }
@@ -282,7 +286,7 @@ class _OverlayPanelShellState extends State<OverlayPanelShell>
       // 原生在按下把手时就把窗口挂上了（屏外、不接触摸，§6.0）：这里把树建起来，
       // 真拉开时只是现有树上的 setState。准备动作与第一次 progress 完全一致
       // （起手页 + 编排），否则预热出来的树和拖出来的不是同一棵。
-      if (_quickDrag || _quickOrigin != null) return;
+      if (_quickActive) return;
       if (_dragProgress != null) return; // 已经在跟手/补满：这一拍不是预热
       _warm = true;
       _syncLandingPage();
@@ -293,19 +297,21 @@ class _OverlayPanelShellState extends State<OverlayPanelShell>
     } else if (e is PanelCooldown) {
       // 原生摘窗口：树卸掉，下次按下重新预热。补满/滑回的动画里不动它。
       _warm = false;
-      if (_quickDrag || _quickOrigin != null) return;
+      if (_quickActive) return;
       if (_settleCtrl.isAnimating) return;
       setState(() => _dragProgress = null);
     } else if (e is QuickNoteStart) {
-      // 面板不摘窗口，只淡出：回拖取消时能原地恢复跟手（§6.8）。
+      _quickPosition.value = e.position;
       setState(() => _quickDrag = true);
+    } else if (e is QuickNoteMove) {
+      if (_quickDrag) _quickPosition.value = e.position;
     } else if (e is QuickNoteCancel) {
       setState(() => _quickDrag = false);
     } else if (e is QuickNoteOpen) {
-      // 松手：方块交给 Dart，从落点飞向屏幕中央再展开成输入条。
+      _quickPosition.value = e.position;
       setState(() {
         _quickDrag = false;
-        _quickOrigin = e.position;
+        _quickOpen = true;
       });
     }
   }
@@ -328,10 +334,14 @@ class _OverlayPanelShellState extends State<OverlayPanelShell>
     }
   }
 
-  /// 收输入条：摘面板窗口（原生顺手让把手回来）。
+  /// 收输入条时清掉上一次拖动的进度，再让原生恢复把手。
   Future<void> _closeQuickNote() async {
-    if (_quickOrigin == null) return;
-    setState(() => _quickOrigin = null);
+    if (!_quickOpen) return;
+    setState(() {
+      _quickOpen = false;
+      _expanded = false;
+      _dragProgress = null;
+    });
     await widget.bridge.collapse();
   }
 
@@ -530,32 +540,8 @@ class _OverlayPanelShellState extends State<OverlayPanelShell>
 
   @override
   Widget build(BuildContext context) {
-    // 快记输入条阶段（§6.8）：只剩方块 → 输入条，面板被它替代。
-    final quickOrigin = _quickOrigin;
-    if (quickOrigin != null) {
-      return PopScope(
-        canPop: false,
-        onPopInvokedWithResult: (didPop, _) {
-          if (!didPop) _closeQuickNote();
-        },
-        child: Scaffold(
-          backgroundColor: Colors.transparent,
-          body: QuickNoteLayer(
-            origin: quickOrigin,
-            branchNames: _c.hasBranches
-                ? [for (final branch in _c.branches) branch.name]
-                : null,
-            onSubmit: _quickSubmit,
-            onClose: _closeQuickNote,
-          ),
-        ),
-      );
-    }
-    // 跟手拖动中（_dragProgress != null）也要渲染面板——那是"露多少跟多少"
-    // 的部分展开态（§6.0）；快记态下面板淡出但**不摘窗口**（§6.8）。
-    if (!_expanded && _dragProgress == null && !_quickDrag) {
-      return const SizedBox.shrink();
-    }
+    final showPanel = _expanded || _dragProgress != null;
+    if (!showPanel && !_quickActive) return const SizedBox.shrink();
     // 透明 Scaffold：SnackBar / 对话框有宿主，背景仍是"下面的 App"。
     // PopScope：面板是全屏窗口，系统返回键应该"收起面板"而不是穿透到下面的 App。
     return PopScope(
@@ -566,32 +552,48 @@ class _OverlayPanelShellState extends State<OverlayPanelShell>
       },
       child: Scaffold(
         backgroundColor: Colors.transparent,
-        body: IgnorePointer(
-          ignoring: _quickDrag,
-          // 预热态（§6.0）：树照建、布局照走，但**一个像素都不许露**。
-          // progress=0 时面板本体已经滑到屏幕外沿（贴边那 6dp 随进度收掉了），
-          // 只剩朝左那圈阴影还压在屏内；原来那一帧紧跟着 removeView，看不见，
-          // 现在窗口留着，它就成了一条"收起来了还在"的浅影。
-          child: Opacity(
-            opacity: _warm ? 0 : 1,
-            child: AnimatedOpacity(
-              opacity: _quickDrag ? 0 : 1,
-              duration: Motion.quick,
-              child: FloatingPanel(
-                controller: _c,
-                pageCtrl: _pageCtrl,
-                onCollapse: _collapse,
-                onOpenCalendar: () => showCalendarDialog(context, _c),
-                onOpenSettings: () => widget.bridge.openApp(target: 'settings'),
-                dockLeft: !_dockedRight,
-                anchorCenterY: _handleCenterY,
-                // 跟手拖动中 = 部分展开；其余 = 全展开。
-                progress: _dragProgress ?? 1,
-                onCollapsePull: _onPanelCollapsePull,
-                onCollapseRelease: _onPanelCollapseRelease,
+        body: Stack(
+          fit: StackFit.expand,
+          children: [
+            if (showPanel)
+              IgnorePointer(
+                ignoring: _quickActive,
+                // 预热时连贴在屏边的面板阴影也要藏住。
+                child: Opacity(
+                  opacity: _warm ? 0 : 1,
+                  child: AnimatedOpacity(
+                    opacity: _quickActive ? 0 : 1,
+                    duration: Motion.quick,
+                    child: FloatingPanel(
+                      controller: _c,
+                      pageCtrl: _pageCtrl,
+                      onCollapse: _collapse,
+                      onOpenCalendar: () => showCalendarDialog(context, _c),
+                      onOpenSettings: () =>
+                          widget.bridge.openApp(target: 'settings'),
+                      dockLeft: !_dockedRight,
+                      anchorCenterY: _handleCenterY,
+                      progress: _dragProgress ?? 1,
+                      onCollapsePull: _onPanelCollapsePull,
+                      onCollapseRelease: _onPanelCollapseRelease,
+                    ),
+                  ),
+                ),
               ),
-            ),
-          ),
+            if (_quickActive)
+              ValueListenableBuilder<Offset>(
+                valueListenable: _quickPosition,
+                builder: (context, position, _) => QuickNoteLayer(
+                  origin: position,
+                  dragging: _quickDrag,
+                  branchNames: _quickOpen && _c.hasBranches
+                      ? [for (final branch in _c.branches) branch.name]
+                      : null,
+                  onSubmit: _quickSubmit,
+                  onClose: _closeQuickNote,
+                ),
+              ),
+          ],
         ),
       ),
     );

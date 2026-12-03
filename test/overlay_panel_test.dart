@@ -62,6 +62,55 @@ void main() {
     );
   }
 
+  testWidgets('快记方块跟手，回拖恢复面板，松手沿用同一个方块', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: OverlayPanelShell(
+        controller: makeController(),
+        bridge: OverlayBridge(),
+      ),
+    ));
+    sendOverlayCall(const MethodCall('panelDrag', {'dx': 180.0}));
+    await tester.pumpAndSettle();
+    final page = find.text('今日清单');
+    final startPanelX = tester.getTopLeft(page).dx;
+    final layer = find.byType(QuickNoteLayer);
+    final plus = find.descendant(of: layer, matching: find.byIcon(Icons.add));
+
+    sendOverlayCall(const MethodCall('quickNoteStart', {'x': 420, 'y': 240}));
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(plus), const Offset(420, 240));
+    expect(find.byType(TextField), findsNothing);
+
+    sendOverlayCall(const MethodCall('quickNoteMove', {'x': 390, 'y': 300}));
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(plus), const Offset(390, 300));
+
+    sendOverlayCall(const MethodCall('quickNoteCancel'));
+    sendOverlayCall(const MethodCall('panelDrag', {'dx': 120.0}));
+    await tester.pumpAndSettle();
+    expect(layer, findsNothing);
+    expect(tester.getTopLeft(page).dx, greaterThan(startPanelX));
+
+    sendOverlayCall(const MethodCall('quickNoteStart', {'x': 430, 'y': 270}));
+    // 先投递通道事件，只画首帧，模拟进场动画还没走完就松手。
+    await tester.pump(const Duration(milliseconds: 1));
+    final draggingState = tester.state(layer);
+    sendOverlayCall(const MethodCall('quickNoteOpen', {'x': 430, 'y': 270}));
+    await tester.pump(const Duration(milliseconds: 1));
+    expect(tester.state(layer), same(draggingState));
+    expect(
+      tester.getCenter(plus),
+      within(distance: 0.01, from: const Offset(430, 270)),
+    );
+
+    await tester.pumpAndSettle();
+    expect(find.byType(TextField), findsOneWidget);
+    await tester.tapAt(const Offset(12, 12));
+    await tester.pumpAndSettle();
+    expect(layer, findsNothing);
+    expect(page, findsNothing);
+  });
+
   testWidgets('快记向上选支线，保存同一件散件后恢复默认入池', (tester) async {
     final branches = BranchService(repo: MemoryBranchRepository());
     await branches.addBranch('副业');

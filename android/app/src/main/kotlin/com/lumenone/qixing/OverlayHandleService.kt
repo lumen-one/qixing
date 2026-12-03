@@ -20,7 +20,6 @@ import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
-import android.util.TypedValue
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.HapticFeedbackConstants
@@ -30,7 +29,6 @@ import android.view.View
 import android.view.WindowManager
 import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
-import android.widget.TextView
 import io.flutter.FlutterInjector
 import io.flutter.embedding.android.FlutterSurfaceView
 import io.flutter.embedding.android.FlutterView
@@ -224,18 +222,8 @@ class OverlayHandleService : Service() {
         private const val QUICK_TURN_DP = 24
         private const val QUICK_TURN_RATIO = 0.8f
 
-        /** 快记方块（dp）：边长，以及方块中心相对指尖的竖向抬升（免得被手指盖住）。 */
-        private const val QUICK_BOX_DP = 52
+        /** 方块中心相对指尖的竖向抬升（dp），免得被手指盖住。 */
         private const val QUICK_BOX_LIFT_DP = 28
-
-        /**
-         * 快记态窗口边长（dp）：比方块大一圈，**让指尖始终落在窗口内**。
-         *
-         * 窗口缩小到方块大小的话，指尖（方块下沿之外）就压在窗口外了；系统对
-         * "拖动中窗口缩小"的处理各家不一，轻则不再投递 MOVE，重则直接 cancel。
-         * 留出 34dp 的余量最省事——透明区域的触摸本来就归这次按住的拖动。
-         */
-        private const val QUICK_ZONE_DP = 120
 
         /** 快甩判"展开"的横向速度（逻辑像素/秒，与应用内壳把手同口径）。 */
         private const val FLING_VELOCITY = 500f
@@ -513,14 +501,13 @@ class OverlayHandleService : Service() {
     /** 过了分岔点、判为"想要面板"：上限放宽到面板宽（本次手势内不回收）。 */
     private var pastSplitPanel = false
 
-    /** 快记态：把手窗口已变成跟手方块。 */
+    /** 快记态：把手热区仍接收拖动，方块在面板窗口内绘制。 */
     private var quickNote = false
 
     /** 输入条占着面板窗口期间把手保持隐藏；收起（collapse）后恢复。 */
     private var quickNoteShowing = false
 
-    /** 方块视图：热区里那块 52dp 的圆角白方块（默认 GONE，只在快记态显示）。 */
-    private var quickBoxView: View? = null
+    private val panelLocationOnScreen = IntArray(2)
 
     /**
      * Dart 上报的面板宽（逻辑像素，`panelWidth` 上行）。
@@ -660,10 +647,7 @@ class OverlayHandleService : Service() {
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         // 旋屏/分屏：面板是全屏窗口，跟随系统即可；把手需要重新贴边并夹紧 y。
-        // 快记态下手势被打断（窗口正跟着指尖走），直接退回把手，按上次落盘的高度落位。
-        windowManager?.let { wm ->
-            if (quickNote) exitQuickNote(restoredY(wm).toFloat(), notifyDart = true)
-        }
+        if (quickNote) collapsePanel(notifyDart = true)
         relayout()
         // 面板窗口参数与屏幕尺寸无关（MATCH_PARENT），但保险起见重新贴一次。
         if (panelExpanded) {
@@ -739,14 +723,9 @@ class OverlayHandleService : Service() {
         }
         // 根视图是整块透明的热区：能起手的面积远大于白条，用户不必精确摁到那条线上。
         // 代价写在这里：热区盖住的触摸归把手，底下的 App 收不到。
-        //
-        // 快记方块（§6.8）是同一窗口里的第二个子 View（默认 GONE）：进快记态时白条
-        // 让位、窗口缩成 52dp 跟手指走——不新开窗口，也就没有通道延迟。
-        val box = buildQuickBox()
         val view = FrameLayout(this).apply {
             setBackgroundColor(Color.TRANSPARENT)
             addView(bar, barLayoutParams())
-            addView(box, quickBoxLayoutParams())
         }
 
         val params = WindowManager.LayoutParams(
@@ -768,7 +747,6 @@ class OverlayHandleService : Service() {
 
         handleView = view
         barView = bar
-        quickBoxView = box
         layoutParams = params
         try {
             wm.addView(view, params)
@@ -794,7 +772,6 @@ class OverlayHandleService : Service() {
         val view = handleView
         handleView = null
         barView = null
-        quickBoxView = null
         layoutParams = null
         quickNote = false
         quickNoteShowing = false
@@ -807,19 +784,19 @@ class OverlayHandleService : Service() {
     }
 
     /**
-     * 把手可见性：**面板展开**、快记方块、快记输入条三种状态隐藏，其余（包括宿主
-     * 在前台）显示。
+     * 面板展开和快记输入阶段隐藏热区；跟手方块阶段只隐藏白条，保留本次触摸。
      *
      * 前台不再隐藏：App 里没有第二套把手，`expandOverlay` 与用户手拖都要靠这一条。
      * 面板展开时它会被面板遮住/碍事，所以让位；收起后 [applyVisibility] 把它放回来。
      */
     private fun applyVisibility() {
         val view = handleView ?: return
-        val hide = panelExpanded || quickNote || quickNoteShowing
+        val hide = panelExpanded || quickNoteShowing
+        barView?.visibility = if (quickNote) View.INVISIBLE else View.VISIBLE
         val target = if (hide) View.GONE else View.VISIBLE
         if (view.visibility != target) view.visibility = target
         // 隐藏一轮之后再显示，排除区可能被丢掉：重新声明一次（幂等）。
-        if (!hide) declareGestureExclusion(view)
+        if (!hide && !quickNote) declareGestureExclusion(view)
     }
 
     /**
@@ -1057,11 +1034,12 @@ class OverlayHandleService : Service() {
                                     HapticFeedbackConstants.CLOCK_TICK)
                             }
                             if (quickNote) {
-                                // 方块跟指尖（二维）：进入时已经在窗口上设好尺寸。
-                                moveQuickBox(wm, event.rawX, event.rawY)
-                                if (inward >= pullSplitPx(wm).toFloat()) return true
-                                // 回拖到分岔点以内 = 取消：方块缩回白条、面板恢复跟手。
-                                exitQuickNote(startY, notifyDart = true)
+                                if (inward >= pullSplitPx(wm).toFloat()) {
+                                    sendQuickNotePosition("quickNoteMove", event.rawX, event.rawY)
+                                    return true
+                                }
+                                // 回拖到分岔点以内：按当前位移接回面板跟手。
+                                cancelQuickNote()
                                 splitDy = dy
                             }
                             // 过 0.45 分岔点后才判方向（§6.8）：拐离水平 = 快记；
@@ -1087,7 +1065,7 @@ class OverlayHandleService : Service() {
                                 val turn = abs(dy - splitDy)
                                 if (turn >= QUICK_TURN_DP * density &&
                                     turn > QUICK_TURN_RATIO * horizontal &&
-                                    enterQuickNote(wm, event.rawX, event.rawY)
+                                    enterQuickNote(event.rawX, event.rawY)
                                 ) {
                                     return true
                                 }
@@ -1116,17 +1094,22 @@ class OverlayHandleService : Service() {
                         touching = false
                         val dx = event.rawX - downX
                         if (quickNote) {
-                            // 松手 = 确认记一条：把落点交给 Dart（方块由它接管、飞向
-                            // 屏幕中央），原生窗口复原并藏起来，输入条收起前不再露把手。
-                            quickNoteShowing = true
-                            sendQuickNoteOpen(event.rawX, event.rawY)
-                            exitQuickNote(startY, notifyDart = false)
-                            pulling = false
-                            pullTracking = false
+                            if (event.actionMasked == MotionEvent.ACTION_UP) {
+                                quickNoteShowing = true
+                                quickNote = false
+                                pulling = false
+                                pullTracking = false
+                                pullDx = 0f
+                                sendQuickNotePosition("quickNoteOpen", event.rawX, event.rawY)
+                                applyVisibility()
+                                relayout()
+                            } else {
+                                cancelQuickNote()
+                                endPull(open = false)
+                            }
                             dragging = false
                             velocityTracker?.recycle()
                             velocityTracker = null
-                            applyVisibility()
                             return true
                         }
                         if (pulling) {
@@ -1440,151 +1423,39 @@ class OverlayHandleService : Service() {
 
     // ------------------------------------------------------------ 快记（§6.8）
 
-    /** 快记方块在窗口里居中：窗口中心 = 方块中心（窗口比方块大一圈，见 [QUICK_ZONE_DP]）。 */
-    private fun quickBoxLayoutParams(): FrameLayout.LayoutParams {
-        val size = (QUICK_BOX_DP * density).toInt()
-        return FrameLayout.LayoutParams(size, size, Gravity.CENTER)
-    }
-
-    /**
-     * 方块视图：热区窗口里的第二个子 View（默认 GONE）。
-     *
-     * 白底 + 细描边 + 中心一个加号，是为了在任何壁纸/任何 App 上都看得清，且
-     * **不带任何任务文字**——旁边人看到的只是一块空白小方块（§6.8）。
-     */
-    private fun buildQuickBox(): View {
-        val plus = TextView(this).apply {
-            text = "+"
-            setTextColor(Color.parseColor("#8A000000"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 24f)
-            gravity = Gravity.CENTER
-            includeFontPadding = false
-        }
-        return FrameLayout(this).apply {
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = 16f * density
-                setColor(Color.argb(246, 255, 255, 255))
-                setStroke(max(1, (1 * density).toInt()), Color.parseColor("#33000000"))
-            }
-            elevation = 10f * density
-            addView(
-                plus,
-                FrameLayout.LayoutParams(
-                    FrameLayout.LayoutParams.MATCH_PARENT,
-                    FrameLayout.LayoutParams.MATCH_PARENT,
-                ),
-            )
-            visibility = View.GONE
-        }
-    }
-
-    /**
-     * 在"热区"与"方块"两种窗口形态之间切换（只改参数，不提交布局）。
-     *
-     * 尺寸必须跟着改：方块要是 52dp 的方窗口，否则圆角白底会被 12×200 的热区
-     * 裁成一条。第一次提交由 [moveQuickBox] 或 [exitQuickNote] 做，避免闪一下旧位置。
-     */
-    private fun applyQuickBox(on: Boolean) {
-        val params = layoutParams ?: return
-        val wm = windowManager
-        if (on) {
-            val zone = (QUICK_ZONE_DP * density).toInt()
-            params.width = zone
-            params.height = zone
-            barView?.visibility = View.GONE
-            quickBoxView?.visibility = View.VISIBLE
-        } else {
-            params.width = hotZoneWidthPx()
-            params.height = hotZoneHeightPx()
-            if (wm != null) params.x = edgeX(wm)
-            barView?.visibility = View.VISIBLE
-            quickBoxView?.visibility = View.GONE
-        }
-    }
-
-    /** 方块跟指尖（二维）：窗口中心抬到指尖上方 [QUICK_BOX_LIFT_DP]，免得被手指盖住。 */
-    private fun moveQuickBox(wm: WindowManager?, rawX: Float, rawY: Float) {
-        val view = handleView ?: return
-        val params = layoutParams ?: return
-        val zone = (QUICK_ZONE_DP * density).toInt()
-        val half = zone / 2f
-        val lift = QUICK_BOX_LIFT_DP * density
-        val screenW = wm?.let { screenWidth(it) }
-            ?: resources.displayMetrics.widthPixels
-        val screenH = wm?.let { screenHeight(it) }
-            ?: resources.displayMetrics.heightPixels
-        params.width = zone
-        params.height = zone
-        params.x = (rawX - half).toInt().coerceIn(0, max(0, screenW - zone))
-        params.y = (rawY - lift - half).toInt().coerceIn(0, max(0, screenH - zone))
-        updateView(view, params)
-    }
-
-    /**
-     * 进快记态：把手窗口变方块，面板退场（Dart 侧淡出，不摘窗口）。
-     *
-     * @return false = 第二个引擎没就绪，**不进**快记（手势保持原样，继续当面板拖）——
-     *         方块出来了却写不了字比没有这个功能更糟。
-     */
-    private fun enterQuickNote(wm: WindowManager?, rawX: Float, rawY: Float): Boolean {
-        if (!overlayReady) return false
-        if (!ensureOverlayEngine()) return false
-        if (!addPanelView()) return false
+    private fun enterQuickNote(rawX: Float, rawY: Float): Boolean {
+        // 拉开时已挂好面板。引擎没就绪的首轮继续走普通展开。
+        if (!pullTracking || panelView == null) return false
         quickNote = true
         handleView?.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-        applyQuickBox(true)
-        moveQuickBox(wm, rawX, rawY)
-        sendQuickNoteEvent("quickNoteStart")
+        sendQuickNotePosition("quickNoteStart", rawX, rawY)
+        applyVisibility()
         return true
     }
 
-    /**
-     * 退出快记态：窗口复原成贴边热区，y 回到本次拖动前的高度。
-     *
-     * @param notifyDart true = 回拖取消（面板恢复跟手）；false = 松手进输入条
-     *                   （由 [quickNoteShowing] 接手隐藏把手）。
-     */
-    private fun exitQuickNote(restoreY: Float, notifyDart: Boolean) {
-        val was = quickNote
+    private fun cancelQuickNote() {
         quickNote = false
-        applyQuickBox(false)
-        val view = handleView
-        val params = layoutParams
-        val wm = windowManager
-        if (view != null && params != null && wm != null) {
-            params.x = edgeX(wm)
-            params.y = clampY(restoreY.toInt())
-            updateView(view, params)
-            persistPosition(params.y)
+        try {
+            overlayChannel?.invokeMethod("quickNoteCancel", null)
+        } catch (t: Throwable) {
+            Log.w(TAG, "quickNoteCancel delivery failed: ${t.message}")
         }
-        // 取消必须在复原之后发：Dart 收到后会按跟手进度重新画面板，那时
-        // 面板窗口已经就位，不会停在 opacity 0 上。
-        if (was && notifyDart) sendQuickNoteEvent("quickNoteCancel")
         applyVisibility()
     }
 
-    /** 原生 → Dart：快记态的开始 / 取消（`quickNoteOpen` 另走 [sendQuickNoteOpen]）。 */
-    private fun sendQuickNoteEvent(method: String) {
-        try {
-            overlayChannel?.invokeMethod(method, null)
-        } catch (t: Throwable) {
-            Log.w(TAG, "$method delivery failed: ${t.message}")
-        }
-    }
-
-    /** 松手：把落点（逻辑像素）交给 Dart，方块由它接管飞向屏幕中央。 */
-    private fun sendQuickNoteOpen(rawX: Float, rawY: Float) {
+    /** 指尖屏幕坐标 → 面板窗口内的方块中心（逻辑像素）。 */
+    private fun sendQuickNotePosition(method: String, rawX: Float, rawY: Float) {
+        val view = panelView ?: return
+        view.getLocationOnScreen(panelLocationOnScreen)
+        val x = (rawX - panelLocationOnScreen[0]) / density
+        val y = (rawY - panelLocationOnScreen[1]) / density - QUICK_BOX_LIFT_DP
         try {
             overlayChannel?.invokeMethod(
-                "quickNoteOpen",
-                mapOf(
-                    "x" to (rawX / density).toDouble(),
-                    "y" to (rawY / density).toDouble(),
-                ),
+                method,
+                mapOf("x" to x.toDouble(), "y" to y.toDouble()),
             )
         } catch (t: Throwable) {
-            Log.w(TAG, "quickNoteOpen delivery failed: ${t.message}")
+            Log.w(TAG, "$method delivery failed: ${t.message}")
         }
     }
 
@@ -1713,18 +1584,23 @@ class OverlayHandleService : Service() {
 
         // 跟手拉开"滑回"走这条路摘窗口：兜底 Runnable 可以退了。
         mainHandler.removeCallbacks(pullCloseFallback)
+        if (quickNote) {
+            quickNote = false
+            pulling = false
+            pullTracking = false
+            pullDx = 0f
+            relayout()
+        }
         if (!panelExpanded && panelView == null) {
             // 窗口本来就不在：也要把快记的"暂隐把手"收回来，否则把手再也不显示。
             quickNoteShowing = false
-            quickNote = false
             applyVisibility()
             if (notifyDart) notifyOverlayState()
             return
         }
         panelExpanded = false
-        // 输入条收起：把手重新出现（快记态若还挂着也不能留方块）。
+        // 输入条收起：把手重新出现。
         quickNoteShowing = false
-        quickNote = false
         // 不就地摘窗口，退回预热态（§6.0）：窗口留着、切到 [WARM_FLAGS]，Dart
         // 回 progress=0；下一次拉开不再重建 surface 与树。宿主在前台时不能留
         // （它会压在应用上面），Dart 没回应（兜底路径）时也不能留——那一拍

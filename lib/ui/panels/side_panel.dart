@@ -771,13 +771,14 @@ class _PullOverlayRevealState extends State<PullOverlayReveal>
   }
 }
 
-/// 拖出头快记（§6.8）：方块从松手处滑到屏幕正中，再展开成一条输入框。
+/// 拖出头快记（§6.8）：方块跟着指尖，松手后滑向屏幕正中并展开成输入框。
 ///
 /// 只在系统级悬浮面板里用（宿主 `OverlayPanelShell`）。**没有遮罩**——底下的 App
 /// 照常可见，但整层吞掉触摸，否则旁边一点就跑到别的 App 里去了。
 class QuickNoteLayer extends StatefulWidget {
-  /// 松手落点（逻辑像素，屏幕坐标）——原生方块交出来的位置。
+  /// 跟手或松手时的方块中心（相对面板窗口的逻辑像素）。
   final Offset origin;
+  final bool dragging;
 
   /// 按支线文件的段序列出名称。null 表示宿主未装配支线。
   final List<String>? branchNames;
@@ -789,6 +790,7 @@ class QuickNoteLayer extends StatefulWidget {
   const QuickNoteLayer({
     super.key,
     required this.origin,
+    this.dragging = false,
     this.branchNames,
     required this.onSubmit,
     required this.onClose,
@@ -831,8 +833,14 @@ class _QuickNoteLayerState extends State<QuickNoteLayer>
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) _focus.requestFocus();
         });
-      })
-      ..forward();
+      });
+    if (!widget.dragging) _ctrl.forward();
+  }
+
+  @override
+  void didUpdateWidget(covariant QuickNoteLayer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.dragging && !widget.dragging) _ctrl.forward();
   }
 
   @override
@@ -889,6 +897,14 @@ class _QuickNoteLayerState extends State<QuickNoteLayer>
     // 键盘弹出时窗口被 ADJUST_RESIZE 缩小，这里的中心自然落到"键盘上方那块"的
     // 中间——小屏上也不会被键盘压住。
     final center = Offset(mq.size.width / 2, mq.size.height / 2);
+    final insetX = math.min(_box / 2, center.dx);
+    final insetY = math.min(_box / 2, center.dy);
+    final origin = Offset(
+      widget.origin.dx.clamp(insetX, mq.size.width - insetX),
+      widget.origin.dy.clamp(insetY, mq.size.height - insetY),
+    );
+    final theme = Theme.of(context);
+    final fieldColor = theme.cardTheme.color ?? theme.colorScheme.surface;
     final barWidth =
         math.min(_maxBarWidth, math.max(_box, mq.size.width - 48));
     final aboveBar = center.dy - _box / 2 - 8;
@@ -919,7 +935,7 @@ class _QuickNoteLayerState extends State<QuickNoteLayer>
             final moveT = Motion.standard.transform((t / 0.6).clamp(0.0, 1.0));
             final growT =
                 Motion.standard.transform(((t - 0.6) / 0.4).clamp(0.0, 1.0));
-            final pos = Offset.lerp(widget.origin, center, moveT)!;
+            final pos = Offset.lerp(origin, center, moveT)!;
             final width = _box + (barWidth - _box) * growT;
             return Positioned(
               left: pos.dx - width / 2,
@@ -929,21 +945,35 @@ class _QuickNoteLayerState extends State<QuickNoteLayer>
               child: GestureDetector(
                 // 点在自己身上不该关（否则一碰就走了）。
                 onTap: () {},
-                child: Container(
-                  decoration: BoxDecoration(
-                    color: Theme.of(context).cardTheme.color,
-                    borderRadius: BorderRadius.circular(_box / 2),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.28),
-                        blurRadius: 18,
-                        offset: const Offset(0, 6),
+                child: TweenAnimationBuilder<double>(
+                  tween: Tween(begin: 0.82, end: 1),
+                  duration: Motion.quick,
+                  curve: Motion.standard,
+                  builder: (context, scale, child) =>
+                      Transform.scale(scale: scale, child: child),
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color:
+                          Color.lerp(const Color(0xF6FFFFFF), fieldColor, growT),
+                      borderRadius:
+                          BorderRadius.circular(16 + (_box / 2 - 16) * growT),
+                      border: Border.all(
+                        color: const Color(0x33000000).withValues(
+                          alpha: 0.2 * (1 - growT),
+                        ),
                       ),
-                    ],
+                      boxShadow: const [
+                        BoxShadow(
+                          color: Color(0x47000000),
+                          blurRadius: 18,
+                          offset: Offset(0, 6),
+                        ),
+                      ],
+                    ),
+                    child: _expanded
+                        ? TextFieldTapRegion(child: _buildField())
+                        : _buildBlock(),
                   ),
-                  child: _expanded
-                      ? TextFieldTapRegion(child: _buildField())
-                      : _buildBlock(),
                 ),
               ),
             );

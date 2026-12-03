@@ -5,7 +5,7 @@ import 'package:qixing/ui/panels/side_panel.dart';
 /// 拖出头快记的输入条（ui-interaction.md §6.8）。
 ///
 /// 这里只测 Dart 侧那一段：方块落到中央 → 挂输入框 → 提交 / 收起。
-/// 原生的手势分岔（过 0.45 屏宽后判方向、窗口变方块）没有单测，靠真机验。
+/// 原生的手势分岔（过 0.45 屏宽后判方向）靠真机验。
 void main() {
   Future<void> pumpLayer(
     WidgetTester tester, {
