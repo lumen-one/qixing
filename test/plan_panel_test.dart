@@ -522,7 +522,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(c.planOpen, isTrue);
-    expect(find.text('每日编排'), findsOneWidget);
+    expect(find.text('编排'), findsOneWidget);
 
     await tester.tap(find.byTooltip('返回'));
     await tester.pumpAndSettle();
@@ -557,13 +557,13 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('每日编排'), findsNothing);
+    expect(find.text('编排'), findsNothing);
 
     expect(c.landOnPlanForToday(today: day), isTrue);
     await tester.pump(); // 只推一帧：还在播动画的话，这一帧覆盖页还在面板顶上
 
     final panelTop = tester.getRect(find.byType(SidePanel)).top;
-    expect(tester.getRect(find.text('每日编排')).top, greaterThan(panelTop));
+    expect(tester.getRect(find.text('编排')).top, greaterThan(panelTop));
   });
 
   testWidgets('没拉到一截就松手：不进覆盖页', (tester) async {
@@ -676,12 +676,25 @@ void main() {
     await c.planService!.load();
     await pumpOverlay(tester, c, width: 240);
 
+    final recordButton = find.byTooltip('切换到每日记录');
+    expect(find.text('编排'), findsOneWidget);
+    expect(recordButton, findsNothing);
+
+    await tester.tap(find.text('明天 23'));
+    await tester.pumpAndSettle();
+    expect(find.text('明天还没有编排').hitTestable(), findsOneWidget);
+    expect(recordButton, findsNothing);
+
     await tester.tap(find.text('昨天 21'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('切换到每日记录'));
+    expect(find.text('昨天的计划').hitTestable(), findsOneWidget);
+    expect(recordButton, findsOneWidget);
+    await tester.tap(recordButton);
     await tester.pumpAndSettle();
 
-    expect(find.text('每日记录'), findsOneWidget);
+    expect(find.text('记录'), findsOneWidget);
+    expect(recordButton, findsNothing);
+    expect(find.byTooltip('切换到每日编排'), findsNothing);
     expect(find.text('还没有记录'), findsOneWidget);
     expect(find.text('昨天的计划'), findsNothing);
     expect(find.byIcon(Icons.repeat), findsNothing);
@@ -697,16 +710,13 @@ void main() {
     );
     expect(c.planEntriesFor(day, dailyRecord: true), isEmpty);
 
-    await tester.tap(find.byTooltip('切换到每日编排'));
-    await tester.pumpAndSettle();
-    expect(find.text('昨天的计划'), findsOneWidget);
-    expect(find.text('昨天实际做的事'), findsNothing);
-
-    await tester.tap(find.byTooltip('切换到每日记录'));
-    await tester.pumpAndSettle();
     await tester.tap(find.text('昨天实际做的事'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), '更正实际记录');
+    final editTitle = find.descendant(
+      of: find.byType(BottomSheet),
+      matching: find.byType(TextField),
+    );
+    await tester.enterText(editTitle, '更正实际记录');
     await tester.tap(find.text('保存'));
     await tester.pumpAndSettle();
     expect(

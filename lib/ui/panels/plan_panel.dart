@@ -44,6 +44,8 @@ class PlanOverlay extends StatefulWidget {
 }
 
 class _PlanOverlayState extends State<PlanOverlay> {
+  static const int _yesterdayIndex = 0;
+
   /// 三页里的"今天"；打开落在这一页，左边是昨天、右边是明天。
   static const int _todayIndex = 1;
 
@@ -166,7 +168,7 @@ class _PlanOverlayState extends State<PlanOverlay> {
                         dailyRecord
                             ? ArrangeView.dailyRecord
                             : ArrangeView.plan,
-                        dailyRecord ? '每日记录' : '每日编排',
+                        dailyRecord ? '记录' : '编排',
                       ),
                     ),
                     const SizedBox(width: 4),
@@ -181,12 +183,13 @@ class _PlanOverlayState extends State<PlanOverlay> {
                 ),
               if (!branch && !dailyRecord && _index == _todayIndex)
                 _repeatButton(theme),
-              if (!branch && widget.controller.hasDailyRecords)
+              if (!branch &&
+                  !dailyRecord &&
+                  _index == _yesterdayIndex &&
+                  widget.controller.hasDailyRecords)
                 IconButton(
-                  tooltip: dailyRecord ? '切换到每日编排' : '切换到每日记录',
-                  icon: Icon(
-                    dailyRecord ? Icons.event_note : Icons.fact_check_outlined,
-                  ),
+                  tooltip: '切换到每日记录',
+                  icon: const Icon(Icons.fact_check_outlined),
                   iconSize: 18,
                   style: IconButton.styleFrom(
                     minimumSize: const Size(32, 32),
@@ -194,7 +197,7 @@ class _PlanOverlayState extends State<PlanOverlay> {
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   ),
                   onPressed: () => widget.controller.showArrangeView(
-                    dailyRecord ? ArrangeView.plan : ArrangeView.dailyRecord,
+                    ArrangeView.dailyRecord,
                   ),
                 ),
             ],
@@ -449,7 +452,12 @@ class _DayTimelineState extends State<_DayTimeline> {
     if (!mounted) return;
     final anchor = _nowKey.currentContext;
     if (anchor == null) return;
-    Scrollable.ensureVisible(anchor, alignment: 0.32, duration: Duration.zero);
+    final row = anchor.findRenderObject();
+    if (row == null) return;
+    // 只滚动当天列表，避免跨过今天时中断外层 PageView 的横向翻页。
+    Scrollable.maybeOf(anchor, axis: Axis.vertical)
+        ?.position
+        .ensureVisible(row, alignment: 0.32);
   }
 
   @override
