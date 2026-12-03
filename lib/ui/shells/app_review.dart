@@ -516,49 +516,53 @@ class _AppMonthReviewState extends State<AppMonthReview> {
                   ),
               ],
             ),
+            _dailyNoteRow(theme, day, detail.note),
+            if (detail.segments.isNotEmpty)
+              _section(theme, '段记录', [
+                for (final segment in detail.segments)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        border: Border(
+                          left: BorderSide(
+                            color: band ?? AppSurface.edge(theme),
+                            width: 3,
+                          ),
+                        ),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.only(left: 9),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              segmentRange(segment),
+                              style: theme.textTheme.labelMedium?.copyWith(
+                                color: AppSurface.muted(theme),
+                              ),
+                            ),
+                            if (segment.text.trim().isNotEmpty)
+                              Text(
+                                segment.text.trim(),
+                                style: theme.textTheme.bodyMedium,
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+              ]),
+            if (records.isNotEmpty)
+              _section(theme, '每日记录', [
+                for (final entry in records)
+                  _entry(theme, entry.timeText ?? '—', entry.title),
+              ]),
             if (plan.isNotEmpty)
               _section(theme, '每日编排', [
                 for (final entry in plan)
                   _entry(theme, entry.timeText ?? '—', entry.title),
               ]),
-            _section(theme, '每日记录', [
-              _dailyNoteRow(theme, day, detail.note),
-              for (final entry in records)
-                _entry(theme, entry.timeText ?? '—', entry.title),
-              for (final segment in detail.segments)
-                Padding(
-                  padding: const EdgeInsets.only(top: 6),
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      border: Border(
-                        left: BorderSide(
-                          color: band ?? AppSurface.edge(theme),
-                          width: 3,
-                        ),
-                      ),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.only(left: 9),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            segmentRange(segment),
-                            style: theme.textTheme.labelMedium?.copyWith(
-                              color: AppSurface.muted(theme),
-                            ),
-                          ),
-                          if (segment.text.trim().isNotEmpty)
-                            Text(
-                              segment.text.trim(),
-                              style: theme.textTheme.bodyMedium,
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-            ]),
             if (detail.completed.isNotEmpty)
               _section(theme, '完成的事', [
                 for (final task in detail.completed)

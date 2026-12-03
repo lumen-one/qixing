@@ -328,6 +328,14 @@ void main() {
     final recordDay = DateTime(month.year, month.month, 3);
     final planDay = DateTime(month.year, month.month, 4);
     await controller.setDailyNote(recordDay, '记录这一天');
+    await controller.addLog(
+      start: recordDay,
+      end: recordDay,
+      text: '这一段的记录',
+    );
+    await controller.setPlanEntries(recordDay, const [
+      PlanEntry(title: '这一天的编排'),
+    ]);
     await controller.setPlanEntries(
         recordDay,
         const [
@@ -350,7 +358,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('编排 1 天'), findsOneWidget);
+    expect(find.text('编排 2 天'), findsOneWidget);
     expect(find.text('08:30'), findsOneWidget);
     expect(find.text('有时刻的编排'), findsOneWidget);
     expect(find.text('无时刻的编排'), findsOneWidget);
@@ -365,6 +373,21 @@ void main() {
     expect(find.text('每日记录'), findsOneWidget);
     expect(find.text('记录这一天'), findsOneWidget);
     expect(find.text('实际做完的事'), findsOneWidget);
+    final sections = [
+      find.text('记录这一天'),
+      find.text('段记录'),
+      find.text('这一段的记录'),
+      find.text('每日记录'),
+      find.text('实际做完的事'),
+      find.text('每日编排'),
+      find.text('这一天的编排'),
+    ];
+    for (var i = 1; i < sections.length; i++) {
+      expect(
+        tester.getTopLeft(sections[i - 1]).dy,
+        lessThan(tester.getTopLeft(sections[i]).dy),
+      );
+    }
 
     await tester.tap(find.byKey(const ValueKey('index-next')));
     await tester.pumpAndSettle();
@@ -576,7 +599,8 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('每日记录'), findsOneWidget);
+    expect(find.text('今天一句'), findsOneWidget);
+    expect(find.text('每日记录'), findsNothing);
     await tester.ensureVisible(find.text('在首页定位'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('在首页定位'));
