@@ -150,7 +150,6 @@ class _CalendarDialogState extends State<_CalendarDialog> {
     final availableH = size.height - keyboard;
 
     return AppDialog(
-      anchorTop: true,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
