@@ -129,9 +129,10 @@ IMPORTANCE_HIGH——横幅必现，区别只在有没有声音与震动，`sile
 
 | 层                | 位置                                                    | 职责                                                                                                     |
 | ----------------- | ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| 原生命令/事件通道 | `gtd/overlay`（MethodChannel）                          | 上行：`notifyReady` / `collapse` / `expand` / `openApp{target,routineId}` / `panelBounds{left,top,right,bottom}`；下行：`state{expanded,dockedRight,handle_center_y}` / `panelDrag{dx}` / `panelDragEnd{open,velocity}` / `quickNoteStart{x,y,left,top,right,bottom}` / `quickNoteMove{x,y}` / `quickNoteCancel` / `quickNoteOpen{x,y}` / `openAndFocus{taskId,noteDay,page}` |
+| 原生命令/事件通道 | `gtd/overlay`（MethodChannel）                          | 上行：`notifyReady` / `collapse` / `expand` / `openApp{target,routineId}` / `panelBounds{left,top,right,bottom}`；下行：`state{expanded,dockedRight,handle_center_y}` / `panelDrag{dx}` / `panelDragEnd{open,velocity}` / `quickNoteStart{x,y,left,top,right,bottom}` / `quickNoteMove{x,y}` / `quickNoteReturn{x,y}` / `quickNoteCancel` / `quickNoteOpen{x,y}` / `openAndFocus{taskId,noteDay,page}` |
 
-快记的 `quickNoteStart`、`quickNoteMove` 和 `quickNoteOpen` 都传方块中心。原生从指尖的
+快记的 `quickNoteStart`、`quickNoteMove`、`quickNoteReturn` 和 `quickNoteOpen` 都传方块中心。
+`quickNoteReturn` 表示指尖回到面板范围，`quickNoteCancel` 表示手势被取消。原生从指尖的
 屏幕坐标减去面板窗口的屏幕原点，换算为逻辑像素，再向上偏移 28dp。把手窗口只接收本次拖动，
 方块由面板窗口按这些坐标绘制。交互见[快记](../panels/quick-note.md)。
 | 第二个引擎入口    | `lib/overlay_main.dart`（DartEntrypoint `overlayMain`） | 只剩入口与装配：装配**同一套** domain/application（自己的实例）；通道桥与面板宿主壳 `OverlayBridge` / `OverlayPanelShell` 在 `lib/ui/overlay/`                        |
