@@ -101,13 +101,14 @@ void main() {
     await tester.pumpAndSettle();
     expect(morph, findsNothing);
     expect(tester.getCenter(plus), const Offset(420, 240));
-    expect(tester.getRect(outline), const Rect.fromLTWH(554, 8, 240, 425));
+    expect(tester.getRect(outline), const Rect.fromLTWH(578, 50.5, 192, 340));
     expect(find.byType(TextField), findsNothing);
 
     sendOverlayCall(const MethodCall('quickNoteMove', {'x': 390, 'y': 300}));
     await tester.pumpAndSettle();
     expect(tester.getCenter(plus), const Offset(390, 300));
 
+    // 原生在指尖进入完整面板范围时发送回拖事件，包括虚线框之外的边缘。
     sendOverlayCall(const MethodCall('quickNoteReturn', {'x': 565, 'y': 270}));
     sendOverlayCall(const MethodCall('panelDrag', {'dx': 120.0}));
     await tester.pump();

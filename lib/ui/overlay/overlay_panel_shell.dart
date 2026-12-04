@@ -631,7 +631,11 @@ class _OverlayPanelShellState extends State<OverlayPanelShell>
             if ((_quickReturnBounds ?? _quickReturningBounds)
                 case final bounds?)
               Positioned.fromRect(
-                rect: bounds,
+                rect: Rect.fromCenter(
+                  center: bounds.center,
+                  width: bounds.width * 0.8,
+                  height: bounds.height * 0.8,
+                ),
                 child: IgnorePointer(
                   child: CustomPaint(
                     painter: QuickNoteReturnAreaPainter(
