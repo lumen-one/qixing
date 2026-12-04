@@ -70,19 +70,25 @@ class DashedBorderPainter extends CustomPainter {
       ..color = color
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1;
+    canvas.drawPath(outline(size, radius), paint);
+  }
+
+  static Path outline(Size size, double radius) {
     final path = Path()
       ..addRRect(RRect.fromRectAndRadius(
         Offset.zero & size,
         Radius.circular(radius),
       ));
+    final dashes = Path();
     for (final metric in path.computeMetrics()) {
       var at = 0.0;
       while (at < metric.length) {
         final end = (at + 5).clamp(0.0, metric.length);
-        canvas.drawPath(metric.extractPath(at, end), paint);
+        dashes.addPath(metric.extractPath(at, end), Offset.zero);
         at = end + 4;
       }
     }
+    return dashes;
   }
 
   @override

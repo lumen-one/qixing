@@ -3,6 +3,47 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../app_surface.dart';
+
+class QuickNoteReturnAreaPainter extends CustomPainter {
+  final Animation<double> progress;
+  final ColorScheme colors;
+  static const _radius = 16.0;
+  final _fill = Paint();
+  final _stroke = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 1;
+  Size? _size;
+  Path? _dashes;
+
+  QuickNoteReturnAreaPainter({required this.progress, required this.colors})
+    : super(repaint: progress);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final opacity = const Interval(0, 0.7).transform(progress.value);
+    if (opacity == 0) return;
+    if (_size != size) {
+      _size = size;
+      _dashes = DashedBorderPainter.outline(size, _radius);
+    }
+    _fill.color = colors.surface.withValues(alpha: 0.52 * opacity);
+    _stroke.color = colors.onSurface.withValues(alpha: 0.70 * opacity);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Offset.zero & size,
+        const Radius.circular(_radius),
+      ),
+      _fill,
+    );
+    canvas.drawPath(_dashes!, _stroke);
+  }
+
+  @override
+  bool shouldRepaint(covariant QuickNoteReturnAreaPainter oldDelegate) =>
+      oldDelegate.progress != progress || oldDelegate.colors != colors;
+}
+
 /// Paints the short transition above the return area. The actual panel and
 /// follow-finger square keep handling their own layout and input.
 class QuickNoteMorphPainter extends CustomPainter {
@@ -21,7 +62,7 @@ class QuickNoteMorphPainter extends CustomPainter {
   }) : super(repaint: Listenable.merge([progress, position]));
 
   final Paint _fill = Paint();
-  final Path _silhouette = Path();
+  final Path _connection = Path();
   final Paint _ink = Paint()
     ..strokeWidth = 2
     ..strokeCap = StrokeCap.round;
@@ -52,20 +93,11 @@ class QuickNoteMorphPainter extends CustomPainter {
       towardTop ? trailing.bottom : leading.bottom,
     );
     final roundness = 16 + 14 * math.sin(math.pi * t);
-    final alpha = returning
-        ? (t * 3).clamp(0.0, 1.0)
-        : 0.72 * math.sin(math.pi * t);
-    _fill.color = Color.lerp(
-      surface,
-      Colors.white,
-      trail,
-    )!.withValues(alpha: alpha);
-    _silhouette
-      ..reset()
-      ..addRRect(RRect.fromRectAndRadius(outline, Radius.circular(roundness)));
+    final alpha = returning ? (t * 3).clamp(0.0, 1.0) : 1 - lead;
+    final color = Color.lerp(surface, Colors.white, trail)!;
     final delta = center - outline.center;
     final distance = delta.distance;
-    if (distance > 1 && t > 0 && t < 1) {
+    if (distance > 1 && t > 0 && t < 1 && !outline.deflate(18).contains(center)) {
       // A tapered connection keeps the silhouette attached to the square as
       // the wider end peels away from the panel.
       final normal = Offset(-delta.dy, delta.dx) / distance;
@@ -76,7 +108,8 @@ class QuickNoteMorphPainter extends CustomPainter {
       final end = outline.center + base;
       final near = center - tip;
       final far = center + tip;
-      _silhouette
+      _connection
+        ..reset()
         ..moveTo(start.dx, start.dy)
         ..cubicTo(
           shoulder.dx - base.dx,
@@ -96,8 +129,14 @@ class QuickNoteMorphPainter extends CustomPainter {
           end.dy,
         )
         ..close();
+      _fill.color = color.withValues(alpha: alpha * 0.72);
+      canvas.drawPath(_connection, _fill);
     }
-    canvas.drawPath(_silhouette, _fill);
+    _fill.color = color.withValues(alpha: alpha);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(outline, Radius.circular(roundness)),
+      _fill,
+    );
     if (returning && t > 0.6) {
       final plus = outline.center;
       const arm = Offset(8, 0);

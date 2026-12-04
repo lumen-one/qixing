@@ -11,7 +11,6 @@ import 'package:qixing/repository/memory_branch_repository.dart';
 import 'package:qixing/repository/memory_task_repository.dart';
 import 'package:qixing/scheduler/slack_scheduler.dart';
 import 'package:qixing/ui/app_controller.dart';
-import 'package:qixing/ui/app_surface.dart';
 import 'package:qixing/ui/overlay/quick_note_morph.dart';
 import 'package:qixing/ui/panel_pages.dart';
 import 'package:qixing/ui/panels/side_panel.dart';
@@ -78,7 +77,7 @@ void main() {
     final layer = find.byType(QuickNoteLayer);
     final plus = find.descendant(of: layer, matching: find.byIcon(Icons.add));
     final outline = find.byWidgetPredicate((widget) =>
-        widget is CustomPaint && widget.foregroundPainter is DashedBorderPainter);
+        widget is CustomPaint && widget.painter is QuickNoteReturnAreaPainter);
     final morph = find.byWidgetPredicate((widget) =>
         widget is CustomPaint && widget.painter is QuickNoteMorphPainter);
     final bounds = calls.lastWhere((call) => call.method == 'panelBounds')
@@ -91,6 +90,14 @@ void main() {
     expect(morph, findsOneWidget);
     expect((tester.widget<CustomPaint>(morph).painter! as QuickNoteMorphPainter)
         .returning, isFalse);
+    expect(
+      find.ancestor(
+        of: page,
+        matching: find.byWidgetPredicate((widget) =>
+            widget is Opacity && widget.opacity == 0),
+      ),
+      findsOneWidget,
+    );
     await tester.pumpAndSettle();
     expect(morph, findsNothing);
     expect(tester.getCenter(plus), const Offset(420, 240));

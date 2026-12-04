@@ -945,12 +945,8 @@ class _QuickNoteLayerState extends State<QuickNoteLayer>
               child: GestureDetector(
                 // 点在自己身上不该关（否则一碰就走了）。
                 onTap: () {},
-                child: TweenAnimationBuilder<double>(
-                  tween: Tween(begin: 0.82, end: 1),
-                  duration: Motion.quick,
-                  curve: Motion.standard,
-                  builder: (context, scale, child) =>
-                      Transform.scale(scale: scale, child: child),
+                // 跟手位移只移动图层，方块和阴影不用随轮廓反复绘制。
+                child: RepaintBoundary(
                   child: Container(
                     decoration: BoxDecoration(
                       color:
@@ -1595,12 +1591,15 @@ class FloatingPanel extends StatelessWidget {
             anchorCenterY: anchorCenterY,
             onCollapsePull: onCollapsePull,
             onCollapseRelease: onCollapseRelease,
-            child: SidePanel(
-              controller: controller,
-              pageCtrl: pageCtrl,
-              onOpenCalendar: onOpenCalendar,
-              onOpenSettings: onOpenSettings,
-              heroTagPrefix: 'floating',
+            // 清单与快记轮廓独立绘制，恢复时保留同一棵清单树。
+            child: RepaintBoundary(
+              child: SidePanel(
+                controller: controller,
+                pageCtrl: pageCtrl,
+                onOpenCalendar: onOpenCalendar,
+                onOpenSettings: onOpenSettings,
+                heroTagPrefix: 'floating',
+              ),
             ),
           ),
         ),

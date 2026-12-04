@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
 
 import '../app_controller.dart';
-import '../app_surface.dart';
 import '../dialogs/calendar_dialog.dart';
 import '../motion.dart';
 import '../panel_pages.dart';
@@ -44,7 +43,7 @@ class _OverlayPanelShellState extends State<OverlayPanelShell>
   bool _expanded = true; // 原生 notifyReady 后会立刻纠正
   bool _dockedRight = true;
 
-  /// 快记态（§6.8）：方块跟手，面板在同一个窗口内淡出。
+  /// 快记态（§6.8）：方块跟手，面板轮廓在同一个窗口内收拢。
   Rect? _quickReturnBounds;
   bool get _quickDrag => _quickReturnBounds != null;
 
@@ -610,25 +609,22 @@ class _OverlayPanelShellState extends State<OverlayPanelShell>
             if (showPanel)
               IgnorePointer(
                 ignoring: _quickActive,
-                // 预热时连贴在屏边的面板阴影也要藏住。
                 child: Opacity(
-                  opacity: _warm ? 0 : 1,
-                  child: AnimatedOpacity(
-                    opacity: _quickActive ? 0 : 1,
-                    duration: Motion.base,
-                    child: FloatingPanel(
-                      controller: _c,
-                      pageCtrl: _pageCtrl,
-                      onCollapse: _collapse,
-                      onOpenCalendar: () => showCalendarDialog(context, _c),
-                      onOpenSettings: () =>
-                          widget.bridge.openApp(target: 'settings'),
-                      dockLeft: !_dockedRight,
-                      anchorCenterY: _handleCenterY,
-                      progress: _dragProgress ?? 1,
-                      onCollapsePull: _onPanelCollapsePull,
-                      onCollapseRelease: _onPanelCollapseRelease,
-                    ),
+                  // 清单维持布局，仅在预热和快记时跳过绘制。
+                  // 形变由轮廓承接，清单不需要经过全屏的中间透明度。
+                  opacity: _warm || _quickActive ? 0 : 1,
+                  child: FloatingPanel(
+                    controller: _c,
+                    pageCtrl: _pageCtrl,
+                    onCollapse: _collapse,
+                    onOpenCalendar: () => showCalendarDialog(context, _c),
+                    onOpenSettings: () =>
+                        widget.bridge.openApp(target: 'settings'),
+                    dockLeft: !_dockedRight,
+                    anchorCenterY: _handleCenterY,
+                    progress: _dragProgress ?? 1,
+                    onCollapsePull: _onPanelCollapsePull,
+                    onCollapseRelease: _onPanelCollapseRelease,
                   ),
                 ),
               ),
@@ -637,25 +633,10 @@ class _OverlayPanelShellState extends State<OverlayPanelShell>
               Positioned.fromRect(
                 rect: bounds,
                 child: IgnorePointer(
-                  child: FadeTransition(
-                    opacity: _quickMorph.drive(
-                      CurveTween(curve: const Interval(0, 0.7)),
-                    ),
-                    child: CustomPaint(
-                      foregroundPainter: DashedBorderPainter(
-                        color: Theme.of(
-                          context,
-                        ).colorScheme.onSurface.withValues(alpha: 0.70),
-                        radius: 16,
-                      ),
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: Theme.of(
-                            context,
-                          ).colorScheme.surface.withValues(alpha: 0.52),
-                          borderRadius: BorderRadius.circular(16),
-                        ),
-                      ),
+                  child: CustomPaint(
+                    painter: QuickNoteReturnAreaPainter(
+                      progress: _quickMorph,
+                      colors: Theme.of(context).colorScheme,
                     ),
                   ),
                 ),
@@ -663,15 +644,13 @@ class _OverlayPanelShellState extends State<OverlayPanelShell>
             if ((_quickReturnBounds ?? _quickReturningBounds) case final bounds?
                 when !_quickMorph.isCompleted || _quickReturningBounds != null)
               IgnorePointer(
-                child: RepaintBoundary(
-                  child: CustomPaint(
-                    painter: QuickNoteMorphPainter(
-                      progress: _quickMorph,
-                      position: _quickPosition,
-                      bounds: bounds,
-                      surface: Theme.of(context).colorScheme.surface,
-                      returning: _quickReturningBounds != null,
-                    ),
+                child: CustomPaint(
+                  painter: QuickNoteMorphPainter(
+                    progress: _quickMorph,
+                    position: _quickPosition,
+                    bounds: bounds,
+                    surface: Theme.of(context).colorScheme.surface,
+                    returning: _quickReturningBounds != null,
                   ),
                 ),
               ),
