@@ -11,7 +11,9 @@ import android.content.pm.ServiceInfo
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.PixelFormat
+import android.graphics.PointF
 import android.graphics.Rect
+import android.graphics.RectF
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Handler
@@ -509,13 +511,8 @@ class OverlayHandleService : Service() {
 
     private val panelLocationOnScreen = IntArray(2)
 
-    /**
-     * Dart 上报的面板宽（逻辑像素，`panelWidth` 上行）。
-     *
-     * 原生不知道 `settings.panel_width`，但"继续拖到面板宽"这条上限要用它；
-     * 0 = 还没报过 → 按默认公式 min(0.8 × 屏宽, 360dp) 估。
-     */
-    private var panelWidthDp = 0f
+    /** Dart 上报的面板展开范围，使用面板窗口内的逻辑像素。 */
+    private var panelBounds: RectF? = null
 
     /** 松手判快甩用的速度跟踪（一次手势一个：DOWN obtain、UP 回收）。 */
     private var velocityTracker: VelocityTracker? = null
@@ -652,9 +649,9 @@ class OverlayHandleService : Service() {
         // 面板窗口参数与屏幕尺寸无关（MATCH_PARENT），但保险起见重新贴一次。
         if (panelExpanded) {
             updatePanelLayout()
-            // 把手的 y 刚被重新夹紧：重广播状态，Dart 侧的面板锚点跟着更新。
-            notifyOverlayState()
         }
+        // 把手的 y 刚被重新夹紧：Dart 侧的面板锚点跟着更新。
+        notifyOverlayState()
     }
 
     /**
@@ -951,6 +948,9 @@ class OverlayHandleService : Service() {
             private var downY = 0f
             private var dragging = false
             private var longPressed = false
+            private var quickReturnBounds: RectF? = null
+            private var quickPointerWasOutside = false
+            private var returnedToPanel = false
 
             /**
              * 这次 DOWN 是否落在**白条的靶**上（[BAR_TAP_PADDING_DP] 外扩范围内）。
@@ -964,8 +964,7 @@ class OverlayHandleService : Service() {
              * 过 [PULL_MAX_FRACTION] 分岔点那一刻的竖向偏移：拐弯判定的**基线**（§6.8）。
              *
              * 用"相对基线的增量"而不是绝对 dy：取消快记、退回面板跟手之后，手指
-             * 仍在原来的高度上，用绝对 dy 会立刻再次判定、来回跳；用增量则必须
-             * 从取消点再拐 24dp 才会重进。
+             * 仍在原来的高度上，用绝对 dy 会立刻再次判定、来回跳。
              */
             private var splitDy = 0f
 
@@ -985,6 +984,9 @@ class OverlayHandleService : Service() {
                         downY = event.rawY
                         dragging = false
                         longPressed = false
+                        quickReturnBounds = null
+                        quickPointerWasOutside = false
+                        returnedToPanel = false
                         pastSplit = false
                         pastSplitPanel = false
                         splitDy = 0f
@@ -1034,13 +1036,21 @@ class OverlayHandleService : Service() {
                                     HapticFeedbackConstants.CLOCK_TICK)
                             }
                             if (quickNote) {
-                                if (inward >= pullSplitPx(wm).toFloat()) {
-                                    sendQuickNotePosition("quickNoteMove", event.rawX, event.rawY)
+                                val pointer = panelPointer(event.rawX, event.rawY)
+                                val inside = quickReturnBounds?.contains(pointer.x, pointer.y) == true
+                                if (!inside || !quickPointerWasOutside) {
+                                    if (!inside) quickPointerWasOutside = true
+                                    sendQuickNotePosition("quickNoteMove", pointer)
                                     return true
                                 }
-                                // 回拖到分岔点以内：按当前位移接回面板跟手。
                                 cancelQuickNote()
                                 splitDy = dy
+                                returnedToPanel = true
+                            }
+                            if (returnedToPanel) {
+                                val pointer = panelPointer(event.rawX, event.rawY)
+                                returnedToPanel = quickReturnBounds?.contains(pointer.x, pointer.y) == true
+                                if (returnedToPanel) splitDy = dy
                             }
                             // 过 0.45 分岔点后才判方向（§6.8）：拐离水平 = 快记；
                             // 继续近似水平 = 想要面板，上限放宽到面板宽。
@@ -1048,7 +1058,7 @@ class OverlayHandleService : Service() {
                                 pastSplit = true
                                 splitDy = dy
                             }
-                            if (pastSplit) {
+                            if (pastSplit && !returnedToPanel) {
                                 val split = pullSplitPx(wm).toFloat()
                                 val limit = if (pastSplitPanel) {
                                     max(split, panelWidthPx(wm).toFloat())
@@ -1063,11 +1073,15 @@ class OverlayHandleService : Service() {
                                     max(0f, inward - limit)
                                 }
                                 val turn = abs(dy - splitDy)
-                                if (turn >= QUICK_TURN_DP * density &&
-                                    turn > QUICK_TURN_RATIO * horizontal &&
-                                    enterQuickNote(event.rawX, event.rawY)
-                                ) {
-                                    return true
+                                if (turn >= QUICK_TURN_DP * density && turn > QUICK_TURN_RATIO * horizontal) {
+                                    val bounds = panelBounds
+                                    if (pullTracking && panelView != null && bounds != null) {
+                                        val pointer = panelPointer(event.rawX, event.rawY)
+                                        quickReturnBounds = bounds
+                                        quickPointerWasOutside = !bounds.contains(pointer.x, pointer.y)
+                                        enterQuickNote(pointer, bounds)
+                                        return true
+                                    }
                                 }
                                 if (!pastSplitPanel) pastSplitPanel = true
                             }
@@ -1094,23 +1108,34 @@ class OverlayHandleService : Service() {
                         touching = false
                         val dx = event.rawX - downX
                         if (quickNote) {
-                            if (event.actionMasked == MotionEvent.ACTION_UP) {
+                            val released = event.actionMasked == MotionEvent.ACTION_UP
+                            val pointer = panelPointer(event.rawX, event.rawY)
+                            if (released && quickPointerWasOutside &&
+                                quickReturnBounds?.contains(pointer.x, pointer.y) == true
+                            ) {
+                                // UP 也可能是指尖入框后的首个采样，先接回面板再结算松手。
+                                cancelQuickNote()
+                                applyPullOffset(v, params, wm, inwardDx(dx))
+                                if (pullTracking) sendPullProgress()
+                            } else if (released) {
                                 quickNoteShowing = true
                                 quickNote = false
                                 pulling = false
                                 pullTracking = false
                                 pullDx = 0f
-                                sendQuickNotePosition("quickNoteOpen", event.rawX, event.rawY)
+                                sendQuickNotePosition("quickNoteOpen", pointer)
                                 applyVisibility()
                                 relayout()
                             } else {
                                 cancelQuickNote()
                                 endPull(open = false)
                             }
-                            dragging = false
-                            velocityTracker?.recycle()
-                            velocityTracker = null
-                            return true
+                            if (!pulling) {
+                                dragging = false
+                                velocityTracker?.recycle()
+                                velocityTracker = null
+                                return true
+                            }
                         }
                         if (pulling) {
                             // 松手定去留：拖过 72dp / 快甩过 24dp = 展开，否则滑回。
@@ -1137,6 +1162,7 @@ class OverlayHandleService : Service() {
                         // 落点，点一下就弹面板既误触，又让底下那一竖条变成"点了也不
                         // 知道点给谁"的死区。代价已登记在 ui-interaction.md §6.0。
                         relayout()
+                        if (dragging && !handleLocked) notifyOverlayState()
                         velocityTracker?.recycle()
                         velocityTracker = null
                         dragging = false
@@ -1423,14 +1449,11 @@ class OverlayHandleService : Service() {
 
     // ------------------------------------------------------------ 快记（§6.8）
 
-    private fun enterQuickNote(rawX: Float, rawY: Float): Boolean {
-        // 拉开时已挂好面板。引擎没就绪的首轮继续走普通展开。
-        if (!pullTracking || panelView == null) return false
+    private fun enterQuickNote(pointer: PointF, bounds: RectF) {
         quickNote = true
         handleView?.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-        sendQuickNotePosition("quickNoteStart", rawX, rawY)
+        sendQuickNotePosition("quickNoteStart", pointer, bounds)
         applyVisibility()
-        return true
     }
 
     private fun cancelQuickNote() {
@@ -1443,17 +1466,28 @@ class OverlayHandleService : Service() {
         applyVisibility()
     }
 
-    /** 指尖屏幕坐标 → 面板窗口内的方块中心（逻辑像素）。 */
-    private fun sendQuickNotePosition(method: String, rawX: Float, rawY: Float) {
-        val view = panelView ?: return
-        view.getLocationOnScreen(panelLocationOnScreen)
-        val x = (rawX - panelLocationOnScreen[0]) / density
-        val y = (rawY - panelLocationOnScreen[1]) / density - QUICK_BOX_LIFT_DP
+    /** 指尖屏幕坐标 → 面板窗口内的逻辑像素。 */
+    private fun panelPointer(rawX: Float, rawY: Float): PointF {
+        panelView?.getLocationOnScreen(panelLocationOnScreen)
+        return PointF(
+            (rawX - panelLocationOnScreen[0]) / density,
+            (rawY - panelLocationOnScreen[1]) / density,
+        )
+    }
+
+    private fun sendQuickNotePosition(method: String, pointer: PointF, bounds: RectF? = null) {
+        val args = mutableMapOf(
+            "x" to pointer.x.toDouble(),
+            "y" to (pointer.y - QUICK_BOX_LIFT_DP).toDouble(),
+        )
+        if (bounds != null) {
+            args["left"] = bounds.left.toDouble()
+            args["top"] = bounds.top.toDouble()
+            args["right"] = bounds.right.toDouble()
+            args["bottom"] = bounds.bottom.toDouble()
+        }
         try {
-            overlayChannel?.invokeMethod(
-                method,
-                mapOf("x" to x.toDouble(), "y" to y.toDouble()),
-            )
+            overlayChannel?.invokeMethod(method, args)
         } catch (t: Throwable) {
             Log.w(TAG, "$method delivery failed: ${t.message}")
         }
@@ -1474,7 +1508,7 @@ class OverlayHandleService : Service() {
     }
 
     /**
-     * 面板宽（px）：Dart 用 `panelWidth` 上行报过来的 `panel_width`。
+     * 面板宽（px）：取 Dart 上报的展开范围，尚未上报时沿用估算。
      *
      * 没报过（服务刚拉起、Dart 还没起来）时按默认公式 min(0.8 × 屏宽, 360dp) 估，
      * 与 `side_panel.dart` 的 `panelWidthFor` 一致；估偏了只影响"多推一点才顶死"，
@@ -1483,11 +1517,7 @@ class OverlayHandleService : Service() {
     private fun panelWidthPx(wm: WindowManager?): Int {
         val screen = wm?.let { screenWidth(it) }
             ?: resources.displayMetrics.widthPixels
-        val dp = if (panelWidthDp > 0f) {
-            panelWidthDp
-        } else {
-            min(screen / density * 0.8f, 360f)
-        }
+        val dp = panelBounds?.width() ?: min(screen / density * 0.8f, 360f)
         return (dp * density).toInt().coerceIn(0, max(0, screen - 24))
     }
 
@@ -1931,12 +1961,17 @@ class OverlayHandleService : Service() {
                     val routineId = call.argument<String>("routineId")
                     result.success(openApp(target, routineId))
                 }
-                // 面板宽（逻辑像素）：快记"继续拖到面板宽"那条上限要用它，
-                // 原生读不到 settings.json 的 panel_width（§6.8）。
-                "panelWidth" -> {
-                    val dp = call.argument<Double>("dp")
-                    if (dp != null && dp > 0) panelWidthDp = dp.toFloat()
-                    result.success(true)
+                "panelBounds" -> {
+                    val left = call.argument<Double>("left")?.toFloat()
+                    val top = call.argument<Double>("top")?.toFloat()
+                    val right = call.argument<Double>("right")?.toFloat()
+                    val bottom = call.argument<Double>("bottom")?.toFloat()
+                    if (left != null && top != null && right != null && bottom != null &&
+                        right > left && bottom > top
+                    ) {
+                        panelBounds = RectF(left, top, right, bottom)
+                    }
+                    result.success(null)
                 }
                 else -> result.notImplemented()
             }

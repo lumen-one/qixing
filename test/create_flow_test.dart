@@ -80,7 +80,7 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('点「+」先问什么时候：月历在，标题框还没出现', (tester) async {
+  testWidgets('点「+」先打开屏幕居中的月历，标题框还没出现', (tester) async {
     await pumpShell(tester);
     await openCreateFlow(tester);
 
@@ -88,6 +88,12 @@ void main() {
     expect(find.text('标题'), findsNothing, reason: '日期没定之前不问内容');
     expect(dayCell(DateTime.now()), findsOneWidget, reason: '第 1 页是月历');
     expect(find.widgetWithText(TextButton, '不排期'), findsOneWidget);
+    final card = find.descendant(
+      of: find.byType(Dialog),
+      matching: find.byWidgetPredicate((widget) =>
+          widget is Material && widget.type == MaterialType.card),
+    );
+    expect(tester.getCenter(card), const Offset(210, 430));
   });
 
   testWidgets('点某天先弹时刻：标题带日期，确定才翻页', (tester) async {
@@ -312,7 +318,7 @@ void main() {
     expect(find.text('什么时候？'), findsOneWidget);
     expect(tester.takeException(), isNull, reason: '可用高度不够时压格子，不溢出');
 
-    // 最窄的面板里，叠上来的时刻滚轮也得放得下。
+    // 最窄的窗口里，日期仍可点，叠上来的时刻滚轮也得放得下。
     await tester.tap(dayCell(DateTime.now()));
     await tester.pumpAndSettle();
     expect(find.textContaining('几点？'), findsOneWidget);

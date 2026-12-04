@@ -87,7 +87,22 @@ class OverlayBridge {
         final position = Offset(x.toDouble(), y.toDouble());
         switch (call.method) {
           case 'quickNoteStart':
-            _drags.add(QuickNoteStart(position));
+            if (call.arguments case {
+              'left': final num left,
+              'top': final num top,
+              'right': final num right,
+              'bottom': final num bottom,
+            }) {
+              _drags.add(QuickNoteStart(
+                position,
+                Rect.fromLTRB(
+                  left.toDouble(),
+                  top.toDouble(),
+                  right.toDouble(),
+                  bottom.toDouble(),
+                ),
+              ));
+            }
           case 'quickNoteMove':
             _drags.add(QuickNoteMove(position));
           case 'quickNoteOpen':
@@ -112,9 +127,14 @@ class OverlayBridge {
     await _invoke('notifyReady');
   }
 
-  /// 上报面板宽（逻辑像素）：原生"继续拖到面板宽"那条上限要用它（§6.8）。
-  Future<void> notifyPanelWidth(double dp) async {
-    await _invoke('panelWidth', {'dp': dp});
+  /// 上报面板完全展开时的范围（面板窗口内的逻辑像素）。
+  Future<void> notifyPanelBounds(Rect bounds) async {
+    await _invoke('panelBounds', {
+      'left': bounds.left,
+      'top': bounds.top,
+      'right': bounds.right,
+      'bottom': bounds.bottom,
+    });
   }
 
   /// 收起悬浮面板（窗口隐藏，把手重新出现）。
@@ -180,8 +200,9 @@ class PanelDragEnd extends OverlayDragEvent {
 /// 进入快记态：面板淡出，方块在 [position] 进场。
 class QuickNoteStart extends OverlayDragEvent {
   final Offset position;
+  final Rect returnBounds;
 
-  const QuickNoteStart(this.position);
+  const QuickNoteStart(this.position, this.returnBounds);
 }
 
 /// 快记方块跟手移动。

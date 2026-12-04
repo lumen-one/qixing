@@ -1215,6 +1215,16 @@ double clampPanelTop(double top, double min, double max) {
   return top;
 }
 
+double _panelTop(MediaQueryData mq, double height, double? anchorCenterY) {
+  final slotTop = mq.padding.top + _kPanelInset;
+  final slotBottom = mq.size.height - mq.padding.bottom - _kPanelInset;
+  return clampPanelTop(
+    anchorCenterY == null ? slotTop : anchorCenterY - height / 2,
+    slotTop,
+    slotBottom - height,
+  );
+}
+
 /// 可拖拽尺寸的侧边栏容器（ui-interaction.md §6.0）：内侧边缘竖条把手横拖
 /// 改宽、底边横条把手竖拖改高，拖动中**实时**改（只 setState），松手把尺寸
 /// 写进 `settings.panelWidth` / `panelHeight` 一笔落盘。
@@ -1321,12 +1331,7 @@ class _ResizablePanelState extends State<ResizablePanel> {
     final width = _width;
     final height = _height;
     final slotTop = mq.padding.top + _kPanelInset;
-    final slotBottom = mq.size.height - mq.padding.bottom - _kPanelInset;
-    // 有锚点 = 垂直居中于它（触边夹紧）；无锚点（悬浮窗）= 贴可用区顶。
-    final top = widget.anchorCenterY == null
-        ? slotTop
-        : clampPanelTop(widget.anchorCenterY! - height / 2, slotTop,
-            slotBottom - height);
+    final top = _panelTop(mq, height, widget.anchorCenterY);
     final sizeLocked = widget.controller.settings.panelSizeLocked;
     return Padding(
       // 宿主把面板放在可用区顶，这里在区内落到锚点居中位。
@@ -1499,6 +1504,23 @@ class FloatingPanel extends StatelessWidget {
   /// 展开态面板与屏幕边缘之间留的空隙。
   static const double _edgeInset = 6;
 
+  static Rect expandedBounds(
+    BuildContext context,
+    AppSettings settings, {
+    required bool dockLeft,
+    required double? anchorCenterY,
+  }) {
+    final mq = MediaQuery.of(context);
+    final width = panelWidthFor(settings, mq.size.width);
+    final height = panelHeightFor(settings, panelAvailableHeight(context));
+    return Rect.fromLTWH(
+      dockLeft ? _edgeInset : mq.size.width - _edgeInset - width,
+      _panelTop(mq, height, anchorCenterY),
+      width,
+      height,
+    );
+  }
+
   final AppController controller;
   final PageController pageCtrl;
   final VoidCallback onCollapse;
@@ -1562,7 +1584,7 @@ class FloatingPanel extends StatelessWidget {
           ),
         ),
         Positioned(
-          top: MediaQuery.of(context).padding.top + 8,
+          top: MediaQuery.of(context).padding.top + _kPanelInset,
           left: dockLeft ? edge - slide : null,
           right: dockLeft ? null : edge - slide,
           // 宽高由 ResizablePanel 自算（设置值 / 默认公式 / 拖拽实时值），

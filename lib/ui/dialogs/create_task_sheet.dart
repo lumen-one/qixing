@@ -8,6 +8,7 @@ import '../app_controller.dart';
 import '../motion.dart';
 import '../theme.dart';
 import '../widgets/month_calendar.dart';
+import 'app_dialog.dart';
 import 'date_pick.dart' show atDefaultHour;
 import 'task_form.dart';
 import 'time_pick.dart';
@@ -26,10 +27,7 @@ import 'time_pick.dart';
 /// 已经定下的时刻。
 /// 『不排期』从"第四档"挪到标题行右侧，仍然是要显式点一下的那一档。
 ///
-/// 呈现仍是**从底部升起的横带**（不是详情卡那种居中卡片）：它比详情卡大
-/// 得多，而"贴着手里这块面板"在 240dp 的悬浮面板里做不到——那张卡片只剩
-/// 208dp 宽，月历七列每格 26dp。既然贴不住，就从底部整条升起，位置对谁都
-/// 一样明白。取舍见 `docs/decisions/2026-11-01-dialog-presentation.md`。
+/// 选日期页按窗口居中，填内容页贴底。两个页面共享当前草稿。
 Future<void> showCreateFlow(
   BuildContext context,
   AppController controller,
@@ -37,6 +35,9 @@ Future<void> showCreateFlow(
   final created = await showModalBottomSheet<bool>(
     context: context,
     isScrollControlled: true,
+    backgroundColor: Colors.transparent,
+    elevation: 0,
+    constraints: const BoxConstraints(),
     builder: (_) => _CreateFlowSheet(controller: controller),
   );
   if (created != true || !context.mounted) return;
@@ -176,22 +177,48 @@ class _CreateFlowSheetState extends State<_CreateFlowSheet> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    // sheet 不会自己给输入法让位（居中卡片会，Dialog 内部就按 viewInsets 上推）：
-    // 这里得把键盘高度补成下边距，否则表单页的后半截藏在输入法下面。
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        20,
-        16,
-        20,
-        18 + MediaQuery.of(context).viewInsets.bottom,
-      ),
-      child: AnimatedSize(
-        duration: Motion.settle,
-        curve: Motion.standard,
-        alignment: Alignment.topCenter,
-        child: AnimatedSwitcher(
-          duration: Motion.quick,
-          child: _pickingWhen ? _buildWhenPage(theme) : _buildFormPage(theme),
+    if (_pickingWhen) {
+      return LayoutBuilder(
+        builder: (context, constraints) => Stack(
+          fit: StackFit.expand,
+          children: [
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => Navigator.of(context).maybePop(),
+            ),
+            MediaQuery(
+              data: MediaQuery.of(context).copyWith(size: constraints.biggest),
+              child: AppDialog(
+                child: Padding(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: constraints.maxWidth < 300 ? 8 : 16,
+                    vertical: 12,
+                  ),
+                  child: _buildWhenPage(theme),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+    return BottomSheet(
+      enableDrag: false, // 外层路由处理拖动关闭。
+      backgroundColor: theme.bottomSheetTheme.modalBackgroundColor,
+      elevation: theme.bottomSheetTheme.modalElevation,
+      onClosing: () => Navigator.of(context).maybePop(),
+      builder: (context) => Padding(
+        padding: EdgeInsets.fromLTRB(
+          20,
+          16,
+          20,
+          18 + MediaQuery.viewInsetsOf(context).bottom,
+        ),
+        child: AnimatedSize(
+          duration: Motion.settle,
+          curve: Motion.standard,
+          alignment: Alignment.topCenter,
+          child: _buildFormPage(theme),
         ),
       ),
     );
@@ -226,17 +253,10 @@ class _CreateFlowSheetState extends State<_CreateFlowSheet> {
                   ),
                 ],
               ),
-              // 桌面壳的 sheet 是全窗口宽——不限宽的话七列每格能到 100dp 以上，
-              // 月历会撑成一屏半。与日历弹窗同一个上限，居中等宽。
-              Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 420),
-                  child: MonthCalendar(
-                    selected: _picked,
-                    gridMaxHeight: gridMax,
-                    onPick: _pickDay,
-                  ),
-                ),
+              MonthCalendar(
+                selected: _picked,
+                gridMaxHeight: gridMax,
+                onPick: _pickDay,
               ),
               Padding(
                 padding: const EdgeInsets.only(top: 10),

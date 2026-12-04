@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
 
 import '../app_controller.dart';
+import '../app_surface.dart';
 import '../dialogs/calendar_dialog.dart';
 import '../motion.dart';
 import '../panel_pages.dart';
@@ -43,7 +44,8 @@ class _OverlayPanelShellState extends State<OverlayPanelShell>
   bool _dockedRight = true;
 
   /// 快记态（§6.8）：方块跟手，面板在同一个窗口内淡出。
-  bool _quickDrag = false;
+  Rect? _quickReturnBounds;
+  bool get _quickDrag => _quickReturnBounds != null;
 
   bool _quickOpen = false;
   bool get _quickActive => _quickDrag || _quickOpen;
@@ -51,8 +53,7 @@ class _OverlayPanelShellState extends State<OverlayPanelShell>
   /// 跟手坐标单独通知方块，拖动时无需重建背后的面板。
   final _quickPosition = ValueNotifier(Offset.zero);
 
-  /// 上一次上报给原生的面板宽（逻辑像素）：变了才上报，别每帧刷通道。
-  double? _reportedPanelWidth;
+  Rect? _reportedPanelBounds;
 
   /// 原生把手的中心 Y（逻辑像素）：面板垂直居中于它（§6.0）；null = 贴顶。
   double? _handleCenterY;
@@ -106,7 +107,7 @@ class _OverlayPanelShellState extends State<OverlayPanelShell>
         _handleCenterY = s.handleCenterY;
         if (!s.expanded) {
           // 收起 = 跟手/快记都结束（原生已经摘窗口，别留着残影）。
-          _quickDrag = false;
+          _quickReturnBounds = null;
           _quickOpen = false;
           _dragProgress = null;
           // 这一轮定位结束：下次展开不落回上一条通知的目标。
@@ -146,8 +147,6 @@ class _OverlayPanelShellState extends State<OverlayPanelShell>
     _dragSub = widget.bridge.drags.listen(_onDrag);
     _focusSub = widget.bridge.focuses.listen(_onFocus);
     _backSub = widget.bridge.backs.listen((_) => _handleBack());
-    // 原生"继续拖到面板宽"那条上限要用面板宽（§6.8）：首帧与设置变化时上报。
-    WidgetsBinding.instance.addPostFrameCallback((_) => _reportPanelWidth());
   }
 
   @override
@@ -166,18 +165,22 @@ class _OverlayPanelShellState extends State<OverlayPanelShell>
   void _onChange() {
     if (!mounted) return;
     setState(() {});
-    // 放到帧后：设置变化可能来自 build 之外的回调，别在那儿读 MediaQuery。
-    WidgetsBinding.instance.addPostFrameCallback((_) => _reportPanelWidth());
   }
 
-  /// 面板宽报给原生（逻辑像素）：只在变化时发，拖宽度/换屏/锁尺寸都会触发。
-  void _reportPanelWidth() {
-    if (!mounted) return;
-    final width =
-        panelWidthFor(_c.settings, MediaQuery.of(context).size.width);
-    if (width == _reportedPanelWidth) return;
-    _reportedPanelWidth = width;
-    widget.bridge.notifyPanelWidth(width);
+  void _reportPanelBounds() {
+    final bounds = FloatingPanel.expandedBounds(
+      context,
+      _c.settings,
+      dockLeft: !_dockedRight,
+      anchorCenterY: _handleCenterY,
+    );
+    if (bounds == _reportedPanelBounds) return;
+    _reportedPanelBounds = bounds;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && bounds == _reportedPanelBounds) {
+        unawaited(widget.bridge.notifyPanelBounds(bounds));
+      }
+    });
   }
 
   /// 落到设置里选的默认页（§9 第 12 条）：用 `jumpToPage`——面板正在跟手/补满，
@@ -255,7 +258,7 @@ class _OverlayPanelShellState extends State<OverlayPanelShell>
     if (!mounted) return;
     setState(() {
       _expanded = false;
-      _quickDrag = false;
+      _quickReturnBounds = null;
       _quickOpen = false;
     });
     await widget.bridge.collapse();
@@ -302,15 +305,15 @@ class _OverlayPanelShellState extends State<OverlayPanelShell>
       setState(() => _dragProgress = null);
     } else if (e is QuickNoteStart) {
       _quickPosition.value = e.position;
-      setState(() => _quickDrag = true);
+      setState(() => _quickReturnBounds = e.returnBounds);
     } else if (e is QuickNoteMove) {
       if (_quickDrag) _quickPosition.value = e.position;
     } else if (e is QuickNoteCancel) {
-      setState(() => _quickDrag = false);
+      setState(() => _quickReturnBounds = null);
     } else if (e is QuickNoteOpen) {
       _quickPosition.value = e.position;
       setState(() {
-        _quickDrag = false;
+        _quickReturnBounds = null;
         _quickOpen = true;
       });
     }
@@ -540,6 +543,7 @@ class _OverlayPanelShellState extends State<OverlayPanelShell>
 
   @override
   Widget build(BuildContext context) {
+    _reportPanelBounds();
     final showPanel = _expanded || _dragProgress != null;
     if (!showPanel && !_quickActive) return const SizedBox.shrink();
     // 透明 Scaffold：SnackBar / 对话框有宿主，背景仍是"下面的 App"。
@@ -576,6 +580,30 @@ class _OverlayPanelShellState extends State<OverlayPanelShell>
                       progress: _dragProgress ?? 1,
                       onCollapsePull: _onPanelCollapsePull,
                       onCollapseRelease: _onPanelCollapseRelease,
+                    ),
+                  ),
+                ),
+              ),
+            if (_quickReturnBounds case final bounds?)
+              Positioned.fromRect(
+                rect: bounds,
+                child: IgnorePointer(
+                  child: CustomPaint(
+                    foregroundPainter: DashedBorderPainter(
+                      color: Theme.of(context)
+                          .colorScheme
+                          .onSurface
+                          .withValues(alpha: 0.70),
+                      radius: 16,
+                    ),
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: Theme.of(context)
+                            .colorScheme
+                            .surface
+                            .withValues(alpha: 0.52),
+                        borderRadius: BorderRadius.circular(16),
+                      ),
                     ),
                   ),
                 ),

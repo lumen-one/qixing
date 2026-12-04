@@ -11,6 +11,7 @@ import 'package:qixing/repository/memory_branch_repository.dart';
 import 'package:qixing/repository/memory_task_repository.dart';
 import 'package:qixing/scheduler/slack_scheduler.dart';
 import 'package:qixing/ui/app_controller.dart';
+import 'package:qixing/ui/app_surface.dart';
 import 'package:qixing/ui/panel_pages.dart';
 import 'package:qixing/ui/panels/side_panel.dart';
 
@@ -75,10 +76,16 @@ void main() {
     final startPanelX = tester.getTopLeft(page).dx;
     final layer = find.byType(QuickNoteLayer);
     final plus = find.descendant(of: layer, matching: find.byIcon(Icons.add));
+    final outline = find.byWidgetPredicate((widget) =>
+        widget is CustomPaint && widget.foregroundPainter is DashedBorderPainter);
+    final bounds = calls.lastWhere((call) => call.method == 'panelBounds')
+        .arguments as Map<Object?, Object?>;
+    expect(bounds, {'left': 554.0, 'top': 8.0, 'right': 794.0, 'bottom': 433.0});
 
-    sendOverlayCall(const MethodCall('quickNoteStart', {'x': 420, 'y': 240}));
+    sendOverlayCall(MethodCall('quickNoteStart', {...bounds, 'x': 420, 'y': 240}));
     await tester.pumpAndSettle();
     expect(tester.getCenter(plus), const Offset(420, 240));
+    expect(tester.getRect(outline), const Rect.fromLTWH(554, 8, 240, 425));
     expect(find.byType(TextField), findsNothing);
 
     sendOverlayCall(const MethodCall('quickNoteMove', {'x': 390, 'y': 300}));
@@ -89,15 +96,17 @@ void main() {
     sendOverlayCall(const MethodCall('panelDrag', {'dx': 120.0}));
     await tester.pumpAndSettle();
     expect(layer, findsNothing);
+    expect(outline, findsNothing);
     expect(tester.getTopLeft(page).dx, greaterThan(startPanelX));
 
-    sendOverlayCall(const MethodCall('quickNoteStart', {'x': 430, 'y': 270}));
+    sendOverlayCall(MethodCall('quickNoteStart', {...bounds, 'x': 430, 'y': 270}));
     // 先投递通道事件，只画首帧，模拟进场动画还没走完就松手。
     await tester.pump(const Duration(milliseconds: 1));
     final draggingState = tester.state(layer);
     sendOverlayCall(const MethodCall('quickNoteOpen', {'x': 430, 'y': 270}));
     await tester.pump(const Duration(milliseconds: 1));
     expect(tester.state(layer), same(draggingState));
+    expect(outline, findsNothing);
     expect(
       tester.getCenter(plus),
       within(distance: 0.01, from: const Offset(430, 270)),
