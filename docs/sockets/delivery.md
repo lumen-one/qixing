@@ -129,7 +129,7 @@ IMPORTANCE_HIGH——横幅必现，区别只在有没有声音与震动，`sile
 
 | 层                | 位置                                                    | 职责                                                                                                     |
 | ----------------- | ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| 原生命令/事件通道 | `gtd/overlay`（MethodChannel）                          | 上行：`notifyReady` / `collapse` / `expand` / `openApp{target,routineId}` / `panelWidth{dp}`；下行：`state{expanded,dockedRight,handleCenterY}` / `panelDrag{dx}` / `panelDragEnd{open}` / `quickNoteStart{x,y}` / `quickNoteMove{x,y}` / `quickNoteCancel` / `quickNoteOpen{x,y}` / `openAndFocus{taskId,noteDay,page}` |
+| 原生命令/事件通道 | `gtd/overlay`（MethodChannel）                          | 上行：`notifyReady` / `collapse` / `expand` / `openApp{target,routineId}` / `panelBounds{left,top,right,bottom}`；下行：`state{expanded,dockedRight,handle_center_y}` / `panelDrag{dx}` / `panelDragEnd{open,velocity}` / `quickNoteStart{x,y,left,top,right,bottom}` / `quickNoteMove{x,y}` / `quickNoteCancel` / `quickNoteOpen{x,y}` / `openAndFocus{taskId,noteDay,page}` |
 
 快记的 `quickNoteStart`、`quickNoteMove` 和 `quickNoteOpen` 都传方块中心。原生从指尖的
 屏幕坐标减去面板窗口的屏幕原点，换算为逻辑像素，再向上偏移 28dp。把手窗口只接收本次拖动，
