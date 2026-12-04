@@ -12,6 +12,7 @@ import 'package:qixing/repository/memory_task_repository.dart';
 import 'package:qixing/scheduler/slack_scheduler.dart';
 import 'package:qixing/ui/app_controller.dart';
 import 'package:qixing/ui/app_surface.dart';
+import 'package:qixing/ui/overlay/quick_note_morph.dart';
 import 'package:qixing/ui/panel_pages.dart';
 import 'package:qixing/ui/panels/side_panel.dart';
 
@@ -78,12 +79,20 @@ void main() {
     final plus = find.descendant(of: layer, matching: find.byIcon(Icons.add));
     final outline = find.byWidgetPredicate((widget) =>
         widget is CustomPaint && widget.foregroundPainter is DashedBorderPainter);
+    final morph = find.byWidgetPredicate((widget) =>
+        widget is CustomPaint && widget.painter is QuickNoteMorphPainter);
     final bounds = calls.lastWhere((call) => call.method == 'panelBounds')
         .arguments as Map<Object?, Object?>;
     expect(bounds, {'left': 554.0, 'top': 8.0, 'right': 794.0, 'bottom': 433.0});
 
     sendOverlayCall(MethodCall('quickNoteStart', {...bounds, 'x': 420, 'y': 240}));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 80));
+    expect(morph, findsOneWidget);
+    expect((tester.widget<CustomPaint>(morph).painter! as QuickNoteMorphPainter)
+        .returning, isFalse);
     await tester.pumpAndSettle();
+    expect(morph, findsNothing);
     expect(tester.getCenter(plus), const Offset(420, 240));
     expect(tester.getRect(outline), const Rect.fromLTWH(554, 8, 240, 425));
     expect(find.byType(TextField), findsNothing);
@@ -92,12 +101,30 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.getCenter(plus), const Offset(390, 300));
 
-    sendOverlayCall(const MethodCall('quickNoteCancel'));
+    sendOverlayCall(const MethodCall('quickNoteReturn', {'x': 565, 'y': 270}));
     sendOverlayCall(const MethodCall('panelDrag', {'dx': 120.0}));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 80));
+    expect(morph, findsOneWidget);
+    expect((tester.widget<CustomPaint>(morph).painter! as QuickNoteMorphPainter)
+        .returning, isTrue);
+    expect(tester.getTopLeft(page).dx, greaterThan(startPanelX));
     await tester.pumpAndSettle();
+    expect(morph, findsNothing);
     expect(layer, findsNothing);
     expect(outline, findsNothing);
     expect(tester.getTopLeft(page).dx, greaterThan(startPanelX));
+
+    // 进场还没播完就进框，再拐出去，仍能继续跟手并正常松手录入。
+    sendOverlayCall(MethodCall('quickNoteStart', {...bounds, 'x': 420, 'y': 240}));
+    await tester.idle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    sendOverlayCall(const MethodCall('quickNoteReturn', {'x': 565, 'y': 270}));
+    await tester.idle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 20));
+    expect(morph, findsOneWidget);
 
     sendOverlayCall(MethodCall('quickNoteStart', {...bounds, 'x': 430, 'y': 270}));
     // 先投递通道事件，只画首帧，模拟进场动画还没走完就松手。

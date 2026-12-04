@@ -10,6 +10,7 @@ import '../motion.dart';
 import '../panel_pages.dart';
 import '../panels/side_panel.dart';
 import 'overlay_bridge.dart';
+import 'quick_note_morph.dart';
 
 /// 悬浮面板的宿主：展开 = 画遮罩 + 面板；收起 = 什么都不画（只剩原生把手）。
 class OverlayPanelShell extends StatefulWidget {
@@ -27,7 +28,7 @@ class OverlayPanelShell extends StatefulWidget {
 }
 
 class _OverlayPanelShellState extends State<OverlayPanelShell>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   /// 起手页 = 设置里的默认页（§9 第 12 条）。装配点在装配完核心（含设置）之后
   /// 才建这个宿主，所以构造时读到的就是真值，没有"先落今日再跳走"的闪。
   ///
@@ -52,6 +53,8 @@ class _OverlayPanelShellState extends State<OverlayPanelShell>
 
   /// 跟手坐标单独通知方块，拖动时无需重建背后的面板。
   final _quickPosition = ValueNotifier(Offset.zero);
+  Rect? _quickReturningBounds;
+  late final AnimationController _quickMorph;
 
   Rect? _reportedPanelBounds;
 
@@ -98,6 +101,14 @@ class _OverlayPanelShellState extends State<OverlayPanelShell>
         vsync: this, duration: Motion.base)
       ..addListener(_onSettleTick)
       ..addStatusListener(_onSettleStatus);
+    _quickMorph = AnimationController(vsync: this)
+      ..addStatusListener((status) {
+        if (status == AnimationStatus.completed) setState(() {});
+        if (status == AnimationStatus.dismissed &&
+            _quickReturningBounds != null) {
+          setState(() => _quickReturningBounds = null);
+        }
+      });
     _stateSub = widget.bridge.states.listen((s) {
       if (!mounted) return;
       final wasExpanded = _expanded;
@@ -108,6 +119,7 @@ class _OverlayPanelShellState extends State<OverlayPanelShell>
         if (!s.expanded) {
           // 收起 = 跟手/快记都结束（原生已经摘窗口，别留着残影）。
           _quickReturnBounds = null;
+          _quickReturningBounds = null;
           _quickOpen = false;
           _dragProgress = null;
           // 这一轮定位结束：下次展开不落回上一条通知的目标。
@@ -115,6 +127,7 @@ class _OverlayPanelShellState extends State<OverlayPanelShell>
           _skipDefaultLanding = false;
         }
       });
+      if (!s.expanded) _quickMorph.reset();
       // 收起 = 这一轮定位看完了：高亮不留到下一次展开。点过一次通知之后，
       // 那条任务不该一直是"刚定位到"的样子（日签那一行也是亮完就清）。
       if (!s.expanded) widget.controller.clearFocus();
@@ -156,6 +169,7 @@ class _OverlayPanelShellState extends State<OverlayPanelShell>
     _backSub?.cancel();
     _stateSub?.cancel();
     _quickPosition.dispose();
+    _quickMorph.dispose();
     _settleCtrl.dispose();
     _c.removeListener(_onChange);
     _pageCtrl.dispose();
@@ -259,8 +273,10 @@ class _OverlayPanelShellState extends State<OverlayPanelShell>
     setState(() {
       _expanded = false;
       _quickReturnBounds = null;
+      _quickReturningBounds = null;
       _quickOpen = false;
     });
+    _quickMorph.reset();
     await widget.bridge.collapse();
   }
 
@@ -305,17 +321,49 @@ class _OverlayPanelShellState extends State<OverlayPanelShell>
       setState(() => _dragProgress = null);
     } else if (e is QuickNoteStart) {
       _quickPosition.value = e.position;
-      setState(() => _quickReturnBounds = e.returnBounds);
+      setState(() {
+        _quickReturnBounds = e.returnBounds;
+        _quickReturningBounds = null;
+      });
+      _quickMorph.duration = Motion.base;
+      if (_quickMorph.duration == Duration.zero) {
+        _quickMorph.value = 1;
+      } else {
+        _quickMorph.forward();
+      }
     } else if (e is QuickNoteMove) {
       if (_quickDrag) _quickPosition.value = e.position;
+    } else if (e is QuickNoteReturn) {
+      _quickPosition.value = e.position;
+      final duration = Motion.base;
+      setState(() {
+        // 命中框的一刻侧边栏已恢复跟手，动画只继续画出退场轮廓。
+        _quickReturningBounds =
+            duration > Duration.zero && _quickMorph.value > 0
+            ? _quickReturnBounds
+            : null;
+        _quickReturnBounds = null;
+      });
+      if (_quickReturningBounds != null) {
+        _quickMorph.duration = duration;
+        _quickMorph.reverse();
+      } else {
+        _quickMorph.reset();
+      }
     } else if (e is QuickNoteCancel) {
-      setState(() => _quickReturnBounds = null);
+      setState(() {
+        _quickReturnBounds = null;
+        _quickReturningBounds = null;
+      });
+      _quickMorph.reset();
     } else if (e is QuickNoteOpen) {
       _quickPosition.value = e.position;
       setState(() {
         _quickReturnBounds = null;
+        _quickReturningBounds = null;
         _quickOpen = true;
       });
+      _quickMorph.reset();
     }
   }
 
@@ -567,7 +615,7 @@ class _OverlayPanelShellState extends State<OverlayPanelShell>
                   opacity: _warm ? 0 : 1,
                   child: AnimatedOpacity(
                     opacity: _quickActive ? 0 : 1,
-                    duration: Motion.quick,
+                    duration: Motion.base,
                     child: FloatingPanel(
                       controller: _c,
                       pageCtrl: _pageCtrl,
@@ -584,26 +632,45 @@ class _OverlayPanelShellState extends State<OverlayPanelShell>
                   ),
                 ),
               ),
-            if (_quickReturnBounds case final bounds?)
+            if ((_quickReturnBounds ?? _quickReturningBounds)
+                case final bounds?)
               Positioned.fromRect(
                 rect: bounds,
                 child: IgnorePointer(
-                  child: CustomPaint(
-                    foregroundPainter: DashedBorderPainter(
-                      color: Theme.of(context)
-                          .colorScheme
-                          .onSurface
-                          .withValues(alpha: 0.70),
-                      radius: 16,
+                  child: FadeTransition(
+                    opacity: _quickMorph.drive(
+                      CurveTween(curve: const Interval(0, 0.7)),
                     ),
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: Theme.of(context)
-                            .colorScheme
-                            .surface
-                            .withValues(alpha: 0.52),
-                        borderRadius: BorderRadius.circular(16),
+                    child: CustomPaint(
+                      foregroundPainter: DashedBorderPainter(
+                        color: Theme.of(
+                          context,
+                        ).colorScheme.onSurface.withValues(alpha: 0.70),
+                        radius: 16,
                       ),
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: Theme.of(
+                            context,
+                          ).colorScheme.surface.withValues(alpha: 0.52),
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            if ((_quickReturnBounds ?? _quickReturningBounds) case final bounds?
+                when !_quickMorph.isCompleted || _quickReturningBounds != null)
+              IgnorePointer(
+                child: RepaintBoundary(
+                  child: CustomPaint(
+                    painter: QuickNoteMorphPainter(
+                      progress: _quickMorph,
+                      position: _quickPosition,
+                      bounds: bounds,
+                      surface: Theme.of(context).colorScheme.surface,
+                      returning: _quickReturningBounds != null,
                     ),
                   ),
                 ),

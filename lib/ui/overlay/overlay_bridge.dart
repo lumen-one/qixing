@@ -105,6 +105,8 @@ class OverlayBridge {
             }
           case 'quickNoteMove':
             _drags.add(QuickNoteMove(position));
+          case 'quickNoteReturn':
+            _drags.add(QuickNoteReturn(position));
           case 'quickNoteOpen':
             _drags.add(QuickNoteOpen(position));
         }
@@ -210,6 +212,13 @@ class QuickNoteMove extends OverlayDragEvent {
   final Offset position;
 
   const QuickNoteMove(this.position);
+}
+
+/// 指尖回到框内，侧边栏立即接回手势，方块从当前位置融入面板。
+class QuickNoteReturn extends OverlayDragEvent {
+  final Offset position;
+
+  const QuickNoteReturn(this.position);
 }
 
 /// 快记被回拖取消：方块缩回白条，面板恢复跟手。

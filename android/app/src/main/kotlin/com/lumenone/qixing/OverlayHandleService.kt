@@ -1043,7 +1043,7 @@ class OverlayHandleService : Service() {
                                     sendQuickNotePosition("quickNoteMove", pointer)
                                     return true
                                 }
-                                cancelQuickNote()
+                                returnQuickNote(pointer)
                                 splitDy = dy
                                 returnedToPanel = true
                             }
@@ -1114,7 +1114,7 @@ class OverlayHandleService : Service() {
                                 quickReturnBounds?.contains(pointer.x, pointer.y) == true
                             ) {
                                 // UP 也可能是指尖入框后的首个采样，先接回面板再结算松手。
-                                cancelQuickNote()
+                                returnQuickNote(pointer)
                                 applyPullOffset(v, params, wm, inwardDx(dx))
                                 if (pullTracking) sendPullProgress()
                             } else if (released) {
@@ -1463,6 +1463,12 @@ class OverlayHandleService : Service() {
         } catch (t: Throwable) {
             Log.w(TAG, "quickNoteCancel delivery failed: ${t.message}")
         }
+        applyVisibility()
+    }
+
+    private fun returnQuickNote(pointer: PointF) {
+        quickNote = false
+        sendQuickNotePosition("quickNoteReturn", pointer)
         applyVisibility()
     }
 
