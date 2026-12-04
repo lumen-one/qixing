@@ -68,7 +68,7 @@ void main() {
       w.decoration is BoxDecoration &&
       (w.decoration! as BoxDecoration).color == color);
 
-  testWidgets('弹窗随内容居中，横滑切月清空当天选中', (tester) async {
+  testWidgets('日历打开时居中，展开或收起当天列表时月历停在原位', (tester) async {
     await tester.binding.setSurfaceSize(const Size(412, 915));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final controller = await build(tester);
@@ -85,19 +85,22 @@ void main() {
     );
     const screenCenter = Offset(206, 457.5);
     expect(tester.getCenter(card), screenCenter);
+    final gridTop = tester.getTopLeft(grid).dy;
 
     // 点今天 → 当天列表掀开（同一弹窗内联动）
     await tester.tap(dayCell(now.day));
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(tester.getTopLeft(grid).dy, gridTop);
     await tester.pumpAndSettle();
     expect(find.text('点某天看安排，长按某天加一件'), findsNothing);
     expect(find.text('今天的事'), findsOneWidget);
-    expect(tester.getCenter(card), screenCenter);
+    expect(tester.getTopLeft(grid).dy, gridTop);
 
     final emptyDay = now.day == 1 ? 2 : now.day - 1;
     await tester.tap(dayCell(emptyDay));
     await tester.pumpAndSettle();
     expect(find.text('这一天没有安排'), findsOneWidget);
-    expect(tester.getCenter(card), screenCenter);
+    expect(tester.getTopLeft(grid).dy, gridTop);
 
     await tester.tap(dayCell(now.day));
     await tester.pumpAndSettle();
@@ -112,6 +115,7 @@ void main() {
       findsOneWidget,
       reason: '切月清空当天选中，当天列表收回去',
     );
+    expect(tester.getTopLeft(grid).dy, gridTop);
     expect(tester.getCenter(card), screenCenter);
 
     // 往右滑两次 = 上个月

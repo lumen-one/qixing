@@ -15,7 +15,11 @@ class AppDialog extends StatelessWidget {
   /// 弹窗内容。滚不滚由内容自己决定（长备注要滚，月历不滚）。
   final Widget child;
 
-  const AppDialog({super.key, required this.child});
+  /// 以收起时的卡片高度计算顶部位置，内容在下方展开时顶部留在原位。
+  /// 键盘出现时改用键盘上方的实际空间居中。
+  final double? centeredHeight;
+
+  const AppDialog({super.key, required this.child, this.centeredHeight});
 
   @override
   Widget build(BuildContext context) {
@@ -28,16 +32,27 @@ class AppDialog extends StatelessWidget {
     final maxH = math.max(160.0, math.min(size.height * 0.78, availableH - 40));
     final horizontalInset = size.width < 480 ? 16.0 : 40.0;
 
-    return Dialog(
-      backgroundColor: theme.cardTheme.color,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      // 默认两侧各留 40dp：窄栏里会把卡片压到 160dp，月历七列每格只剩 22dp。
-      // 窄容器收到 16dp，宽屏保持 40dp。
-      insetPadding: EdgeInsets.symmetric(horizontal: horizontalInset, vertical: 24),
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxHeight: maxH, maxWidth: 420),
-        child: child,
-      ),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final height = centeredHeight;
+        final anchorTop = height != null && keyboard == 0;
+        final topInset = anchorTop
+            ? math.max(24.0, (constraints.maxHeight - height) / 2)
+            : 24.0;
+        return Dialog(
+          alignment: anchorTop ? Alignment.topCenter : null,
+          insetAnimationDuration: anchorTop ? Duration.zero : const Duration(milliseconds: 100),
+          backgroundColor: theme.cardTheme.color,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          insetPadding: EdgeInsets.fromLTRB(
+            horizontalInset, topInset, horizontalInset, 24,
+          ),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: maxH, maxWidth: 420),
+            child: child,
+          ),
+        );
+      },
     );
   }
 }

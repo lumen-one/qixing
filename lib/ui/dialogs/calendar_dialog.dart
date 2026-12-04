@@ -59,6 +59,8 @@ class _CalendarDialog extends StatefulWidget {
 }
 
 class _CalendarDialogState extends State<_CalendarDialog> {
+  final _cardKey = GlobalKey();
+  double? _initialCardHeight;
   DateTime? _selected;
   Map<DateTime, List<Task>>? _tasksByDay;
   final _occurrencesByDay = <DateTime, List<RoutineOccurrence>>{};
@@ -118,12 +120,13 @@ class _CalendarDialogState extends State<_CalendarDialog> {
     );
   }
 
-  /// 长按某天：选中它，把输入行升起来（加完停在当天列表，看得见新加的那件）。
-  void _beginAdd(DateTime day) {
-    HapticFeedback.selectionClick();
+  void _selectDay(DateTime day, {bool adding = false}) {
+    if (adding) HapticFeedback.selectionClick();
+    final card = _cardKey.currentContext?.findRenderObject() as RenderBox?;
     setState(() {
+      _initialCardHeight ??= card?.size.height;
       _selected = day;
-      _adding = true;
+      _adding = adding;
     });
   }
 
@@ -150,17 +153,16 @@ class _CalendarDialogState extends State<_CalendarDialog> {
     final availableH = size.height - keyboard;
 
     return AppDialog(
+      centeredHeight: _initialCardHeight,
       child: Column(
+        key: _cardKey,
         mainAxisSize: MainAxisSize.min,
         children: [
           MonthCalendar(
             selected: _selected,
             dots: _dotsOf,
-            onPick: (day) => setState(() {
-              _selected = day;
-              _adding = false;
-            }),
-            onLongPress: _beginAdd,
+            onPick: _selectDay,
+            onLongPress: (day) => _selectDay(day, adding: true),
             // 切月清空当天选中（§6.4）：展开的当天列表收回去。
             onMonthChanged: (_) => setState(() {
               _selected = null;
