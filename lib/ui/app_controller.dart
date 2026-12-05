@@ -1319,6 +1319,12 @@ class AppController extends ChangeNotifier {
   bool get hasPlan => planService != null;
   bool get hasDailyRecords => dailyRecordService != null;
 
+  bool hasDailyRecordFor(DateTime day) =>
+      dailyRecordService?.hasDay(day) ?? false;
+
+  Future<void> initializeDailyRecord(DateTime day, List<PlanEntry> entries) =>
+      _timelineCommand(true, (svc) => svc.initializeDay(day, entries));
+
   /// 某一天的时间轴条目，按文件行序返回。
   List<PlanEntry> planEntriesFor(DateTime day, {bool dailyRecord = false}) =>
       _timelineService(dailyRecord)?.entriesFor(day) ?? const [];

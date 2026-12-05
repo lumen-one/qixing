@@ -52,6 +52,7 @@ class _PlanOverlayState extends State<PlanOverlay> {
   late final PageController _pages = PageController(initialPage: _todayIndex);
 
   int _index = _todayIndex;
+  bool _savingRecord = false;
 
   void _onPageChanged(int index) => setState(() => _index = index);
 
@@ -75,16 +76,30 @@ class _PlanOverlayState extends State<PlanOverlay> {
     final controller = widget.controller;
     final branch = controller.arrangeView == ArrangeView.branch;
     final dailyRecord = controller.arrangeView == ArrangeView.dailyRecord;
+    final dayCount = dailyRecord ? 2 : 3;
+    final yesterday = _dayAt(_yesterdayIndex);
+    final preview = dailyRecord && !controller.hasDailyRecordFor(yesterday)
+        ? controller.planEntriesFor(yesterday)
+        : const <PlanEntry>[];
+    final showingPreview = _index == _yesterdayIndex && preview.isNotEmpty;
     final count = branch
         ? controller.branches.length
-        : controller
-            .planEntriesFor(_dayAt(_index), dailyRecord: dailyRecord)
-            .length;
+        : showingPreview
+            ? preview.length
+            : controller
+                .planEntriesFor(_dayAt(_index), dailyRecord: dailyRecord)
+                .length;
     return Material(
       color: theme.scaffoldBackgroundColor,
       child: Column(
         children: [
-          _header(theme, count, branch: branch, dailyRecord: dailyRecord),
+          _header(
+            theme,
+            count,
+            dayCount: dayCount,
+            branch: branch,
+            dailyRecord: dailyRecord,
+          ),
           const Divider(height: 1),
           Expanded(
             // 桌面：overscroll 只能靠按住鼠标拖出来（滚轮滚到头继续滚是常态，
@@ -102,22 +117,68 @@ class _PlanOverlayState extends State<PlanOverlay> {
                         controller: _pages,
                         onPageChanged: _onPageChanged,
                         children: [
-                          for (var i = 0; i < 3; i++)
+                          for (var i = 0; i < dayCount; i++)
                             _DayTimeline(
                               key: ValueKey((_dayAt(i), dailyRecord)),
                               controller: controller,
                               day: _dayAt(i),
                               now: _now,
                               dailyRecord: dailyRecord,
+                              preview:
+                                  i == _yesterdayIndex && preview.isNotEmpty
+                                  ? preview
+                                  : null,
                             ),
                         ],
                       ),
               ),
             ),
           ),
+          if (showingPreview) _recordPrompt(theme, yesterday, preview),
         ],
       ),
     );
+  }
+
+  Widget _recordPrompt(ThemeData theme, DateTime day, List<PlanEntry> preview) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(10, 4, 12, 12),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text('是否应用编排内容？', style: theme.textTheme.bodyMedium),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              TextButton(
+                onPressed: _savingRecord
+                    ? null
+                    : () => _initializeRecord(day, const []),
+                child: const Text('否'),
+              ),
+              const SizedBox(width: 8),
+              FilledButton(
+                onPressed: _savingRecord
+                    ? null
+                    : () => _initializeRecord(day, preview),
+                child: const Text('是'),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _initializeRecord(DateTime day, List<PlanEntry> entries) async {
+    setState(() => _savingRecord = true);
+    try {
+      await widget.controller.initializeDailyRecord(day, entries);
+    } catch (_) {
+      if (mounted) _toast('没能保存记录，再试一次');
+    } finally {
+      if (mounted) setState(() => _savingRecord = false);
+    }
   }
 
   /// 末尾之后继续上滑 = 退出（与今日页"到顶再下拉"同一条规则的两端）。
@@ -144,6 +205,7 @@ class _PlanOverlayState extends State<PlanOverlay> {
   Widget _header(
     ThemeData theme,
     int count, {
+    required int dayCount,
     required bool branch,
     required bool dailyRecord,
   }) {
@@ -207,7 +269,8 @@ class _PlanOverlayState extends State<PlanOverlay> {
           if (!branch)
             Row(
               children: [
-                for (var i = 0; i < 3; i++) Expanded(child: _tab(theme, i)),
+                for (var i = 0; i < dayCount; i++)
+                  Expanded(child: _tab(theme, i)),
               ],
             ),
         ],
@@ -363,6 +426,7 @@ class _DayTimeline extends StatefulWidget {
   final DateTime now;
 
   final bool dailyRecord;
+  final List<PlanEntry>? preview;
 
   const _DayTimeline({
     super.key,
@@ -370,6 +434,7 @@ class _DayTimeline extends StatefulWidget {
     required this.day,
     required this.now,
     required this.dailyRecord,
+    this.preview,
   });
 
   @override
@@ -406,6 +471,7 @@ class _DayTimelineState extends State<_DayTimeline> {
   List<PlanEntry>? _dragged;
 
   List<PlanEntry> get _entries =>
+      widget.preview ??
       _dragged ??
       widget.controller.planEntriesFor(
         widget.day,
@@ -486,21 +552,28 @@ class _DayTimelineState extends State<_DayTimeline> {
         children: [
           if (entries.isNotEmpty && cursorAt == entries.length)
             _cursorRow(theme),
-          _addRow(theme),
+          if (widget.preview == null) _addRow(theme),
         ],
       ),
-      itemBuilder: (context, i) => Column(
-        key: ObjectKey(entries[i]),
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (i == cursorAt) _cursorRow(theme),
-          ReorderableDelayedDragStartListener(
-            index: i,
-            child: _entryRow(theme, entries, i,
-                beforeCursor: cursorAt < 0 || i < cursorAt),
-          ),
-        ],
-      ),
+      itemBuilder: (context, i) {
+        final row = _entryRow(
+          theme,
+          entries,
+          i,
+          beforeCursor: cursorAt < 0 || i < cursorAt,
+        );
+        return Column(
+          key: ObjectKey(entries[i]),
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (i == cursorAt) _cursorRow(theme),
+            if (widget.preview == null)
+              ReorderableDelayedDragStartListener(index: i, child: row)
+            else
+              row,
+          ],
+        );
+      },
     );
   }
 
@@ -665,7 +738,10 @@ class _DayTimelineState extends State<_DayTimeline> {
       ],
     );
 
-    return InkWell(onTap: () => _edit(entries, index), child: row);
+    return InkWell(
+      onTap: widget.preview == null ? () => _edit(entries, index) : null,
+      child: row,
+    );
   }
 
   Widget _emptyHint(ThemeData theme) {

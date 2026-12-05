@@ -10,6 +10,29 @@ import 'package:qixing/repository/plan_repository.dart';
 
 /// 今日编排（§6.11 / 附录 B.7）：格式往返 + 命令语义。
 void main() {
+  test('空白记录重载后仍存在，初始化保留已有记录', () async {
+    final directory = await Directory.systemTemp.createTemp('daily-record');
+    addTearDown(() => directory.delete(recursive: true));
+    final repo = MarkdownPlanRepository(directory.path, dailyRecord: true);
+    final record = PlanService(repo: repo, keepEmptyDays: true);
+    final other = PlanService(repo: repo, keepEmptyDays: true);
+    final day = DateTime(2026, 10, 21);
+
+    await record.initializeDay(day, const []);
+    await other.load();
+    expect(other.hasDay(day), isTrue);
+    expect(other.entriesFor(day), isEmpty);
+
+    await other.addEntry(day, const PlanEntry(title: '已写的记录'));
+    await record.initializeDay(day, const [PlanEntry(title: '待复制的编排')]);
+    expect(record.entriesFor(day).single.title, '已写的记录');
+
+    await record.removeEntry(day, 0);
+    await other.load();
+    expect(other.hasDay(day), isTrue);
+    expect(other.entriesFor(day), isEmpty);
+  });
+
   test('每日记录独立落盘，重读后按日保留', () async {
     final dir = await Directory.systemTemp.createTemp('qixing-timeline-');
     addTearDown(() => dir.delete(recursive: true));

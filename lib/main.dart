@@ -108,6 +108,7 @@ Future<void> main() async {
   final planService = PlanService(repo: MarkdownPlanRepository(taskDir));
   await planService.load();
   final dailyRecords = PlanService(
+    keepEmptyDays: true,
     repo: MarkdownPlanRepository(taskDir, dailyRecord: true),
   );
   await dailyRecords.load();

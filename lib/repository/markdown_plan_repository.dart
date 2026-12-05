@@ -47,14 +47,13 @@ class MarkdownPlanRepository implements PlanRepository {
     await _file.parent.create(recursive: true);
     await _file.writeAsString(
       dailyRecord
-          ? codec.encode(_recordDays(doc.days))
+          ? codec.encode(_recordDays(doc.days), keepEmptyDays: true)
           : codec.encode(doc.days, template: doc.template),
     );
   }
 
   List<DayPlan> _recordDays(List<DayPlan> days) => [
         for (final day in days)
-          if (day.entries.isNotEmpty)
-            DayPlan(day: day.day, entries: day.entries),
+          DayPlan(day: day.day, entries: day.entries),
       ];
 }

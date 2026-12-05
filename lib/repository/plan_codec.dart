@@ -30,5 +30,9 @@ abstract class PlanCodec {
   PlanDecodeResult decode(String raw);
 
   /// 编码整篇（模板段在前，日子按新→旧）。
-  String encode(List<DayPlan> days, {List<PlanEntry> template = const []});
+  String encode(
+    List<DayPlan> days, {
+    List<PlanEntry> template = const [],
+    bool keepEmptyDays = false,
+  });
 }

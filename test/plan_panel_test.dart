@@ -50,7 +50,10 @@ void main() {
       service: tasks,
       taskDir: '/tmp/tasks',
       planService: PlanService(repo: repo ?? MemoryPlanRepository(plan)),
-      dailyRecordService: PlanService(repo: MemoryPlanRepository()),
+      dailyRecordService: PlanService(
+        repo: MemoryPlanRepository(),
+        keepEmptyDays: true,
+      ),
     );
   }
 
@@ -696,9 +699,18 @@ void main() {
     expect(recordButton, findsNothing);
     final planButton = find.byTooltip('切换到每日编排');
     expect(planButton, findsOneWidget);
+    expect(find.text('明天 23'), findsNothing);
+    expect(find.text('是否应用编排内容？'), findsOneWidget);
+    expect(find.text('昨天的计划').hitTestable(), findsOneWidget);
+    expect(find.text('添加一项'), findsNothing);
+    expect(c.dailyRecordService!.hasDay(yesterday), isFalse);
+    expect(find.byIcon(Icons.repeat), findsNothing);
+
+    await tester.tap(find.text('否'));
+    await tester.pumpAndSettle();
+    expect(c.dailyRecordService!.hasDay(yesterday), isTrue);
     expect(find.text('还没有记录'), findsOneWidget);
     expect(find.text('昨天的计划'), findsNothing);
-    expect(find.byIcon(Icons.repeat), findsNothing);
 
     await tester.tap(find.text('添加一项'));
     await tester.pumpAndSettle();
@@ -739,24 +751,68 @@ void main() {
     expect(find.text('昨天的计划').hitTestable(), findsOneWidget);
     expect(planButton, findsNothing);
 
-    for (final (dateLabel, planText) in [
-      ('今天 22', '今天的计划'),
-      ('明天 23', '明天还没有编排'),
-    ]) {
-      await tester.tap(recordButton);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text(dateLabel));
-      await tester.pumpAndSettle();
-      await tester.tap(planButton);
-      await tester.pumpAndSettle();
+    await tester.tap(recordButton);
+    await tester.pumpAndSettle();
+    expect(find.text('是否应用编排内容？'), findsNothing);
 
-      expect(find.text('编排'), findsOneWidget);
-      expect(find.text(planText).hitTestable(), findsOneWidget);
-      expect(planButton, findsNothing);
+    await tester.tap(find.text('今天 22'));
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(PageView), const Offset(-250, 0));
+    await tester.pumpAndSettle();
+    expect(c.planEntriesFor(day, dailyRecord: true), isEmpty);
+    expect(find.text('明天 23'), findsNothing);
 
-      await tester.tap(find.text('昨天 21'));
-      await tester.pumpAndSettle();
-    }
+    await tester.tap(planButton);
+    await tester.pumpAndSettle();
+    expect(find.text('编排'), findsOneWidget);
+    expect(find.text('今天的计划').hitTestable(), findsOneWidget);
+    expect(find.text('明天 23'), findsOneWidget);
+    expect(planButton, findsNothing);
+  });
+
+  testWidgets('应用昨天编排后直接保存为可编辑的记录', (tester) async {
+    final yesterday = DateTime(2026, 10, 21);
+    final c = makeController(plan: [
+      DayPlan(day: yesterday, entries: const [
+        PlanEntry(title: '晨会', minutesOfDay: 510),
+        PlanEntry(title: '跑步'),
+      ]),
+    ]);
+    await c.planService!.load();
+    await pumpOverlay(tester, c, width: 240);
+
+    await tester.tap(find.text('昨天 21'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('切换到每日记录'));
+    await tester.pumpAndSettle();
+    expect(find.text('晨会').hitTestable(), findsOneWidget);
+    expect(c.planEntriesFor(yesterday, dailyRecord: true), isEmpty);
+
+    await tester.tap(find.text('是'));
+    await tester.pumpAndSettle();
+    final records = c.planEntriesFor(yesterday, dailyRecord: true);
+    expect(records.map((entry) => entry.title), ['晨会', '跑步']);
+    expect(records.map((entry) => entry.minutesOfDay), [510, null]);
+    expect(find.text('是否应用编排内容？'), findsNothing);
+
+    await tester.tap(find.text('晨会'));
+    await tester.pumpAndSettle();
+    final editTitle = find.descendant(
+      of: find.byType(BottomSheet),
+      matching: find.byType(TextField),
+    );
+    await tester.enterText(editTitle, '实际开的会');
+    await tester.tap(find.text('保存'));
+    await tester.pumpAndSettle();
+    expect(c.planEntriesFor(yesterday, dailyRecord: true).first.title, '实际开的会');
+    expect(c.planEntriesFor(yesterday).first.title, '晨会');
+
+    await tester.tap(find.byTooltip('切换到每日编排'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('切换到每日记录'));
+    await tester.pumpAndSettle();
+    expect(find.text('实际开的会').hitTestable(), findsOneWidget);
+    expect(find.text('是否应用编排内容？'), findsNothing);
   });
 
   testWidgets('新增默认时刻：上一条 + 一小时', (tester) async {

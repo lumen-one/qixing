@@ -18,6 +18,7 @@ import '../repository/plan_repository.dart';
 /// 本地旧内存态抹掉（与主线同一套理由）。
 class PlanService {
   final PlanRepository repo;
+  final bool keepEmptyDays;
 
   PlanDocument _doc = PlanDocument();
   Future<void> _pending = Future.value();
@@ -26,7 +27,7 @@ class PlanService {
   /// 只认这个信号（决定卡 2026-10-29-plan-reminder）。
   final _changes = StreamController<void>.broadcast();
 
-  PlanService({required this.repo});
+  PlanService({required this.repo, this.keepEmptyDays = false});
 
   /// 变更信号（广播；没有监听者时也不会攒）。
   Stream<void> get changes => _changes.stream;
@@ -55,7 +56,7 @@ class PlanService {
     return const [];
   }
 
-  /// 这一天是否已经有段——包括被删空的循环段。
+  /// 这一天是否已经有段，包括空白记录和被删空的循环段。
   ///
   /// 它和 [entriesFor] 的区别正是"空段"：删光条目的那一天看着没有内容，但已经生成过，
   /// 不该再补一份回来。
@@ -119,6 +120,28 @@ class PlanService {
   /// 整日重写，保留传入的行序。
   Future<void> setEntries(DateTime day, List<PlanEntry> entries) =>
       _mutate(day, (_) => entries);
+
+  /// 首次保存某天的记录。以磁盘中的日期段为准，保留已有记录。
+  Future<void> initializeDay(DateTime day, List<PlanEntry> entries) =>
+      _enqueue(() async {
+        final disk = await repo.load();
+        if (repo.warnings.isNotEmpty) {
+          throw StateError('读取时间轴时遇到问题');
+        }
+        if (_hasDayIn(disk, planDayKey(day))) {
+          _doc = _sorted(disk);
+          _notifyChanged();
+          return;
+        }
+
+        final next = _sorted(disk.copyWith(days: [
+          ...disk.days,
+          DayPlan(day: planDay(day), entries: _normalize(entries)),
+        ]));
+        await repo.save(next);
+        _doc = next;
+        _notifyChanged();
+      });
 
   // ---- 每日循环 ----
 
@@ -222,8 +245,7 @@ class PlanService {
         _notifyChanged();
       });
 
-  /// 读盘 → 换掉那一天 → 整份写回。空的一天不落段（文件保持干净），**循环生成的
-  /// 日子例外**：那个空段是"这天已生成过"的唯一凭据。
+  /// 读盘 → 换掉那一天 → 整份写回。循环生成的编排和已有记录清空后保留日期段。
   Future<void> _mutate(
     DateTime day,
     List<PlanEntry> Function(List<PlanEntry>) change,
@@ -241,7 +263,7 @@ class PlanService {
           }
           found = true;
           final entries = _normalize(change(d.entries));
-          if (entries.isNotEmpty || d.repeated) {
+          if (entries.isNotEmpty || d.repeated || keepEmptyDays) {
             next.add(
                 DayPlan(day: d.day, entries: entries, repeated: d.repeated));
           }

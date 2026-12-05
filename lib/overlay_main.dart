@@ -104,6 +104,7 @@ Future<_OverlayCore> _assembleOverlayCore() async {
   );
   await plans.load();
   final dailyRecords = PlanService(
+    keepEmptyDays: true,
     repo: MarkdownPlanRepository(resolved.taskDir, dailyRecord: true),
   );
   await dailyRecords.load();

@@ -105,7 +105,11 @@ class MarkdownPlanCodec implements PlanCodec {
   }
 
   @override
-  String encode(List<DayPlan> days, {List<PlanEntry> template = const []}) {
+  String encode(
+    List<DayPlan> days, {
+    List<PlanEntry> template = const [],
+    bool keepEmptyDays = false,
+  }) {
     final sorted = [...days]..sort((a, b) => b.day.compareTo(a.day));
     final out = StringBuffer();
     if (template.isNotEmpty) {
@@ -116,9 +120,8 @@ class MarkdownPlanCodec implements PlanCodec {
       out.write('\n');
     }
     for (final d in sorted) {
-      // 空的一天不落行，文件不留空段；**循环生成的日子例外**——那个空段正是
-      // "这天已经排过了、别再补回来"的唯一凭据。
-      if (d.entries.isEmpty && !d.repeated) continue;
+      // 空的循环段和已保存的空白记录都用于阻止再次初始化。
+      if (d.entries.isEmpty && !d.repeated && !keepEmptyDays) continue;
       final mark = d.repeated ? ' ·$repeatMark' : '';
       out.write('### ${planDayKey(d.day)}$mark\n\n');
       for (final e in d.entries) {
