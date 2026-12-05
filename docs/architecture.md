@@ -522,7 +522,7 @@ class MarkdownTaskRepository implements TaskRepository { /* … */ }
 | 主线（行为链） | domain（`MainlineRepository` / `MainlineCodec`） | [mainline.md](sockets/mainline.md) |
 | 记录（日历上的圈与月记） | domain（`LogBookRepository` / `LogBookCodec`） | [logbook.md](sockets/logbook.md) |
 | 支线（任务分组） | domain（`BranchRepository` / `BranchCodec`） | [branch.md](sockets/branch.md) |
-| 灵感 / 设置 / 操作流水 | application（`NotesPort` / `SettingsPort` / `EventLogPort`） | [app-ports.md](sockets/app-ports.md) |
+| 灵感 / 设置 / 操作流水 / 每日未完成快照 | application（`NotesPort` / `SettingsPort` / `EventLogPort` / `DayHistoryPort`） | [app-ports.md](sockets/app-ports.md) |
 | 今日与池子查询 | application（`buildTodayView` / `buildPoolView`） | [views.md](sockets/views.md) |
 
 ### 4.2 交付类插座（application 定义）
