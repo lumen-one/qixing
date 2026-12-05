@@ -694,7 +694,8 @@ void main() {
 
     expect(find.text('记录'), findsOneWidget);
     expect(recordButton, findsNothing);
-    expect(find.byTooltip('切换到每日编排'), findsNothing);
+    final planButton = find.byTooltip('切换到每日编排');
+    expect(planButton, findsOneWidget);
     expect(find.text('还没有记录'), findsOneWidget);
     expect(find.text('昨天的计划'), findsNothing);
     expect(find.byIcon(Icons.repeat), findsNothing);
@@ -731,6 +732,31 @@ void main() {
     expect(c.planEntriesFor(yesterday, dailyRecord: true), isEmpty);
     expect(c.planEntriesFor(yesterday).single.title, '昨天的计划');
     expect(c.planEntriesFor(day).single.title, '今天的计划');
+
+    await tester.tap(planButton);
+    await tester.pumpAndSettle();
+    expect(find.text('编排'), findsOneWidget);
+    expect(find.text('昨天的计划').hitTestable(), findsOneWidget);
+    expect(planButton, findsNothing);
+
+    for (final (dateLabel, planText) in [
+      ('今天 22', '今天的计划'),
+      ('明天 23', '明天还没有编排'),
+    ]) {
+      await tester.tap(recordButton);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(dateLabel));
+      await tester.pumpAndSettle();
+      await tester.tap(planButton);
+      await tester.pumpAndSettle();
+
+      expect(find.text('编排'), findsOneWidget);
+      expect(find.text(planText).hitTestable(), findsOneWidget);
+      expect(planButton, findsNothing);
+
+      await tester.tap(find.text('昨天 21'));
+      await tester.pumpAndSettle();
+    }
   });
 
   testWidgets('新增默认时刻：上一条 + 一小时', (tester) async {

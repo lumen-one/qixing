@@ -183,13 +183,15 @@ class _PlanOverlayState extends State<PlanOverlay> {
                 ),
               if (!branch && !dailyRecord && _index == _todayIndex)
                 _repeatButton(theme),
-              if (!branch &&
-                  !dailyRecord &&
-                  _index == _yesterdayIndex &&
-                  widget.controller.hasDailyRecords)
+              if (dailyRecord ||
+                  (!branch &&
+                      _index == _yesterdayIndex &&
+                      widget.controller.hasDailyRecords))
                 IconButton(
-                  tooltip: '切换到每日记录',
-                  icon: const Icon(Icons.fact_check_outlined),
+                  tooltip: dailyRecord ? '切换到每日编排' : '切换到每日记录',
+                  icon: Icon(
+                    dailyRecord ? Icons.timeline : Icons.fact_check_outlined,
+                  ),
                   iconSize: 18,
                   style: IconButton.styleFrom(
                     minimumSize: const Size(32, 32),
@@ -197,7 +199,7 @@ class _PlanOverlayState extends State<PlanOverlay> {
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   ),
                   onPressed: () => widget.controller.showArrangeView(
-                    ArrangeView.dailyRecord,
+                    dailyRecord ? ArrangeView.plan : ArrangeView.dailyRecord,
                   ),
                 ),
             ],
