@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart' show ThemeMode;
 
 import '../application/branch_service.dart';
+import '../application/day_history.dart';
 import '../application/delivery.dart';
 import '../application/logbook_service.dart';
 import '../application/mainline_service.dart';
@@ -61,6 +62,8 @@ class AppController extends ChangeNotifier {
   ///
   /// 与 [mainlineService] **互不依赖**：记录不是主线的附属，没有主线也照写。
   final LogBookService? logBookService;
+  final DayHistory? dayHistory;
+  DateTime? _dayHistoryDate;
 
   /// 编排服务（ui-interaction.md §6.11；null = 未装配，下拉不进）。
   ///
@@ -895,6 +898,7 @@ class AppController extends ChangeNotifier {
     this.routineService,
     this.mainlineService,
     this.logBookService,
+    this.dayHistory,
     this.planService,
     this.dailyRecordService,
     this.branchService,
@@ -912,7 +916,13 @@ class AppController extends ChangeNotifier {
     this.onNoteReminderChanged,
     Stream<ShownNotification>? notificationSurface,
   }) {
-    _sub = service.events.listen((_) => notifyListeners());
+    _sub = service.events.listen((event) {
+      if (_dayHistoryDate != null &&
+          event.type == DomainEventType.scheduleReanchored) {
+        unawaited(_recordDayHistory());
+      }
+      notifyListeners();
+    });
     _routineSub = routineService?.events.listen((_) => notifyListeners());
     _dailyRecordSub = dailyRecordService?.changes.listen((_) => notifyListeners());
     // 桌面：NotificationPort 的"托盘"就是本应用窗口，回流渲染成弹窗。
@@ -935,6 +945,16 @@ class AppController extends ChangeNotifier {
     await syncRoutineInstances();
     await service.resumeDailyInProgress(); // 隔了一夜才启动：挂起件回挂（决议 47）
     await maybePickForToday();
+    final history = dayHistory;
+    if (history != null && _dayHistoryDate == null) {
+      try {
+        await history.load();
+      } catch (_) {
+        // 读取失败不阻塞启动，当日清单仍可保存。
+      }
+      _dayHistoryDate = dayOf(service.now());
+      await _recordDayHistory();
+    }
     try {
       await mainlineService?.load();
     } catch (_) {
@@ -1088,6 +1108,7 @@ class AppController extends ChangeNotifier {
         _lastReminder = ShownNotification(event: event);
         notifyListeners();
       }
+      await _recordDayHistory();
       // 日签那一行按钟点出现：面板开着跨过设定时刻时，替它补一次重建。
       final noteShown = noteRowVisible;
       if (_noteRowShown != noteShown) {
@@ -1099,12 +1120,26 @@ class AppController extends ChangeNotifier {
     }
   }
 
+  Future<void> _recordDayHistory() async {
+    final history = dayHistory;
+    if (history == null || _dayHistoryDate == null) return;
+    final view = _todayViewAt(service.now());
+    final date = dayOf(view.day);
+    final changedDay = date != _dayHistoryDate;
+    _dayHistoryDate = date;
+    final saving = history.record(view);
+    if (changedDay) notifyListeners();
+    await saving;
+  }
+
   // ---- 今日清单 / 任务池聚合查询（D12：UI 只消费查询结果）----
 
-  TodayView get todayView => buildTodayView(
+  TodayView get todayView => _todayViewAt(DateTime.now());
+
+  TodayView _todayViewAt(DateTime now) => buildTodayView(
         tasks: service.tasks,
         schedule: service.lastSchedule,
-        now: DateTime.now(),
+        now: now,
         scheduleMode: _settings.scheduleMode,
       );
 
@@ -1752,6 +1787,7 @@ class AppController extends ChangeNotifier {
       // 读失败保留上次内存态
     }
     await service.refreshSchedule();
+    await _recordDayHistory();
   }
 
   Future<void> complete(String id) => service.completeTask(id);

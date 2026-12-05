@@ -102,6 +102,7 @@ class _AppMonthReviewState extends State<AppMonthReview> {
         final last = DateTime(_month.year, _month.month + 1, 0).day;
         final plans = <int, List<PlanEntry>>{};
         final records = <int, List<PlanEntry>>{};
+        final unfinishedDays = <int>{};
         for (var day = 1; day <= last; day++) {
           final date = DateTime(_month.year, _month.month, day);
           if (date.isAfter(today)) break;
@@ -109,10 +110,14 @@ class _AppMonthReviewState extends State<AppMonthReview> {
           if (entries.isNotEmpty) plans[day] = entries;
           final recorded = controller.planEntriesFor(date, dailyRecord: true);
           if (recorded.isNotEmpty) records[day] = recorded;
+          if (controller.dayHistory?.forDay(date)?.isNotEmpty ?? false) {
+            unfinishedDays.add(day);
+          }
         }
         final activity = {
           ...plans.keys,
           ...records.keys,
+          ...unfinishedDays,
           ...data.noteDots,
           ...data.segmentBands.keys,
           ...data.completedByDay.keys,
@@ -487,10 +492,13 @@ class _AppMonthReviewState extends State<AppMonthReview> {
       now: now,
       todayView: controller.todayView,
     );
+    final hasUnfinishedHistory =
+        controller.dayHistory?.forDay(day)?.isNotEmpty ?? false;
     final canLocate =
         detail.note.isNotEmpty ||
         detail.segments.isNotEmpty ||
-        detail.completed.isNotEmpty;
+        detail.completed.isNotEmpty ||
+        hasUnfinishedHistory;
     return _card(
       theme,
       Padding(

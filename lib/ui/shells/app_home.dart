@@ -136,7 +136,7 @@ class _AppHomeState extends State<AppHome> with TickerProviderStateMixin {
       return;
     }
 
-    // 那天的日行（段外日签、段内完成件都会出行）优先于段卡。
+    // 有当天的行就优先定位到行，其次才是覆盖它的段卡。
     final row = timeline.items
         .whereType<TimelineDay>()
         .where((r) => isSameDay(r.day, day))
@@ -275,11 +275,13 @@ class _AppHomeState extends State<AppHome> with TickerProviderStateMixin {
       animation: _c,
       builder: (context, _) {
         final theme = Theme.of(context);
+        final today = _c.todayView;
         final timeline = buildTimeline(
           book: _c.logBook,
           tasks: _c.tasks,
-          now: DateTime.now(),
-          todayRemaining: _c.todayView.count,
+          now: today.day,
+          todayRemaining: today.count,
+          unfinishedDays: _c.dayHistory?.daysWithTasks ?? const [],
         );
         _timeline = timeline;
         final card = timeline.items.whereType<TimelineMonthCard>().firstOrNull;
@@ -917,7 +919,7 @@ class _AppHomeState extends State<AppHome> with TickerProviderStateMixin {
 
   Widget _dayItem(ThemeData theme, TimelineDay item) {
     final muted = AppSurface.muted(theme);
-    // 日行同一条判据：写了日签才铺卡片色；只有完成件时是虚线框。
+    // 日行同一条判据：写了日签才铺卡片色。
     final hasWords = item.note.isNotEmpty;
     final inner = Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 14, 8),

@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../app_controller.dart';
 import '../app_surface.dart';
-import '../../domain/task.dart';
 import '../panels/settings_panel.dart';
 import '../widgets/reminder_listener.dart';
 import 'app_day.dart';
@@ -154,8 +153,8 @@ class _AndroidShellState extends State<AndroidShell>
   /// 当天详情里点任务：让悬浮面板展开并定位到那件。
   ///
   /// 面板起不来就是起不来——App 内没有第二套清单可退，只提示一句。
-  Future<void> _openTask(Task task) async {
-    if (await _c.expandOverlay(focusTaskId: task.id)) return;
+  Future<void> _openTask(String id) async {
+    if (await _c.expandOverlay(focusTaskId: id)) return;
     if (!mounted) return;
     ScaffoldMessenger.of(context)
         .showSnackBar(const SnackBar(content: Text(panelUnavailableNotice)));

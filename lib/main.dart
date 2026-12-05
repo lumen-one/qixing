@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'application/branch_service.dart';
 import 'application/daily_digest.dart';
 import 'application/daily_note.dart';
+import 'application/day_history.dart';
 import 'application/event_log.dart';
 import 'application/logbook_service.dart';
 import 'application/mainline_service.dart';
@@ -22,6 +23,7 @@ import 'domain/time_context.dart';
 import 'platform/android_adapters.dart';
 import 'platform/app_adapters.dart';
 import 'platform/desktop_adapters.dart';
+import 'platform/file_day_history_port.dart';
 import 'platform/lan_sync.dart';
 import 'repository/markdown_branch_repository.dart';
 import 'repository/markdown_logbook_repository.dart';
@@ -164,6 +166,7 @@ Future<void> main() async {
     routineService: routineService,
     mainlineService: mainlineService,
     logBookService: logBookService,
+    dayHistory: isAndroid ? DayHistory(FileDayHistoryPort(taskDir)) : null,
     planService: planService,
     dailyRecordService: dailyRecords,
     branchService: branchService,

@@ -277,7 +277,16 @@ void main() {
     final due = Task(
       id: 'c',
       title: '当天到期',
+      created: DateTime(2026, 11, 27),
       deadline: DateTime(2026, 11, 27, 18, 0),
+    );
+    final finishedLater = Task(
+      id: 'd',
+      title: '隔天才完成',
+      created: DateTime(2026, 11, 26),
+      deadline: DateTime(2026, 11, 27, 20),
+      status: TaskStatus.completed,
+      completedAt: DateTime(2026, 11, 28),
     );
     final b = book(
       segments: [segment(11, 26, 11, 27, '这一段')],
@@ -286,16 +295,26 @@ void main() {
 
     final history = buildDayDetail(
       book: b,
-      tasks: [done1, done2, due],
+      tasks: [done1, done2, due, finishedLater],
       day: DateTime(2026, 11, 27),
       now: now,
       todayView: TodayView(day: DateTime(2026, 11, 27)),
     );
     expect(history.completed.map((t) => t.id), ['b', 'a']);
-    expect(history.unfinished.map((t) => t.id), ['c']);
+    expect(history.unfinished.map((t) => t.id), ['c', 'd']);
     expect(history.note, '当天这句');
     expect(history.segments.single.start, DateTime(2026, 11, 26));
     expect(history.isToday, isFalse);
+
+    final savedEmpty = buildDayDetail(
+      book: b,
+      tasks: [due, finishedLater],
+      day: DateTime(2026, 11, 27),
+      now: now,
+      todayView: TodayView(day: today),
+      savedUnfinished: const [],
+    );
+    expect(savedEmpty.unfinished, isEmpty);
 
     final todayView = TodayView(day: today, flex: [due]);
     final todayDetail = buildDayDetail(

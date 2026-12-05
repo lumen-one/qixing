@@ -1,5 +1,6 @@
 import '../domain/logbook.dart';
 import '../domain/task.dart';
+import 'day_history.dart';
 import 'today_view.dart';
 
 /// App 首页时间流与月度回顾的**纯查询**（见 `docs/panels/app-home.md`）。
@@ -13,7 +14,7 @@ import 'today_view.dart';
 ///   之后、本月其余条目之前，**不占任何月份分隔**；
 /// - **今天的内容归今天卡**：段内展开的行不含今天；
 /// - **段里的日签与完成件都归段管**：段内那天的字与完成的件都进段卡的行，不出日行；
-/// - **日行只给段外有内容的天**：有段外日签，或当天有完成件；两者都没有就跳过；今天不出日行；
+/// - **历史日有日签、完成件或未完成快照**才出行，段内的日期由段卡接管；
 /// - **往月靠 [TimelineMonthDivider]**：出现条件是那个月有日行、有段卡、或写了目标；
 /// - 未来数据（未来日签、未来开始的段）不进时间流，也不进月度回顾。
 
@@ -217,9 +218,10 @@ Timeline buildTimeline({
   required List<Task> tasks,
   required DateTime now,
   required int todayRemaining,
+  Iterable<DateTime> unfinishedDays = const [],
 }) {
   final today = dayOf(now);
-  final yesterday = today.subtract(const Duration(days: 1));
+  final yesterday = DateTime(today.year, today.month, today.day - 1);
   final segments = book.segmentsInOrder;
 
   final completedByDay = <DateTime, int>{};
@@ -238,17 +240,21 @@ Timeline buildTimeline({
     noteByDay[dayOf(note.day)] = note;
   }
 
+  final activityDays = {
+    ...noteByDay.keys,
+    ...completedByDay.keys,
+    ...unfinishedDays,
+  };
+
   // 已开始的段（未来开始的整段不出现）。进行中 = 今天还在这段里。
-  // 段内的行 = 那天有日签，或那天有完成件；今天永远不进段。
+  // 段内只列有内容的历史日期。
   final placed = <_PlacedSegment>[];
   for (final segment in segments) {
     if (segment.start.isAfter(today)) continue;
     final ongoing = !segment.end.isBefore(today);
     final lastVisible = ongoing ? yesterday : segment.end;
     final days = <DateTime>{
-      for (final day in noteByDay.keys)
-        if (!day.isBefore(segment.start) && !day.isAfter(lastVisible)) day,
-      for (final day in completedByDay.keys)
+      for (final day in activityDays)
         if (!day.isBefore(segment.start) && !day.isAfter(lastVisible)) day,
     };
     final notes = <SegmentNote>[
@@ -281,11 +287,9 @@ Timeline buildTimeline({
     return sections.putIfAbsent(month, () => _Section(month));
   }
 
-  // 日行：今天以前、**段外**有日签或完成件。段覆盖的日子由段卡接管，这里不再出。
+  // 日行：有内容的段外历史日。
   final dayRows = <DateTime>{
-    for (final day in noteByDay.keys)
-      if (day.isBefore(today) && !inSegment(day)) day,
-    for (final day in completedByDay.keys)
+    for (final day in activityDays)
       if (day.isBefore(today) && !inSegment(day)) day,
   };
   for (final day in dayRows) {
@@ -409,9 +413,8 @@ class DayDetail {
   /// 当天完成的件，按完成时刻倒序；没有完成时刻的手勾件不进这里（归不了日）。
   final List<Task> completed;
 
-  /// 没做完的：今天用准确的今日剩余（`buildTodayView(...).count` 那批），
-  /// 历史日近似为"当天到期、至今未完成"。
-  final List<Task> unfinished;
+  /// 今天用实时清单，历史日优先使用当天保存的任务名和时刻。
+  final List<UnfinishedTask> unfinished;
 
   /// 覆盖这一天的记录段（段不重叠，最多一段）。
   final List<LogSegment> segments;
@@ -428,13 +431,14 @@ class DayDetail {
   });
 }
 
-/// 聚合当天详情。[todayView] 只在 [day] 是今天时用来取准确剩余；历史日忽略它。
+/// 聚合当天详情。历史日有 [savedUnfinished] 时以它为准，空列表也有效。
 DayDetail buildDayDetail({
   required LogBook book,
   required List<Task> tasks,
   required DateTime day,
   required DateTime now,
   required TodayView todayView,
+  List<UnfinishedTask>? savedUnfinished,
 }) {
   final d = dayOf(day);
   final isToday = isSameDay(d, now);
@@ -448,14 +452,8 @@ DayDetail buildDayDetail({
   ]..sort((a, b) => b.completedAt!.compareTo(a.completedAt!));
 
   final unfinished = isToday
-      ? List<Task>.unmodifiable(todayView.numbered)
-      : (<Task>[
-          for (final task in tasks)
-            if (!task.isCompleted &&
-                task.deadline != null &&
-                isSameDay(task.deadline!, d))
-              task,
-        ]..sort((a, b) => a.deadline!.compareTo(b.deadline!)));
+      ? unfinishedTasks(todayView.numbered)
+      : savedUnfinished ?? _inferUnfinished(tasks, d);
 
   final segments = <LogSegment>[
     for (final segment in book.segmentsInOrder)
@@ -470,6 +468,21 @@ DayDetail buildDayDetail({
     segments: List.unmodifiable(segments),
     isToday: isToday,
   );
+}
+
+List<UnfinishedTask> _inferUnfinished(List<Task> tasks, DateTime day) {
+  final nextDay = DateTime(day.year, day.month, day.day + 1);
+  final due = tasks.where((task) {
+    final deadline = task.deadline;
+    final completedAt = task.completedAt;
+    return deadline != null &&
+        isSameDay(deadline, day) &&
+        task.created.isBefore(nextDay) &&
+        (!task.isCompleted ||
+            (completedAt != null && !completedAt.isBefore(nextDay)));
+  }).toList()
+    ..sort((a, b) => a.deadline!.compareTo(b.deadline!));
+  return unfinishedTasks(due);
 }
 
 /// 月度回顾的日签、记录段与完成件，按日号索引。

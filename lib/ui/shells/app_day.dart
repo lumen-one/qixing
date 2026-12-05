@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../../application/timeline.dart';
 import '../../domain/logbook.dart';
-import '../../domain/task.dart';
 import '../app_controller.dart';
 import '../app_format.dart';
 import '../app_surface.dart';
@@ -20,7 +19,7 @@ import '../widgets/inline_note.dart';
 class AppDayDetail extends StatelessWidget {
   final AppController controller;
   final DateTime day;
-  final ValueChanged<Task> onTaskTap;
+  final ValueChanged<String> onTaskTap;
 
   const AppDayDetail({
     super.key,
@@ -35,12 +34,14 @@ class AppDayDetail extends StatelessWidget {
       animation: controller,
       builder: (context, _) {
         final theme = Theme.of(context);
+        final today = controller.todayView;
         final detail = buildDayDetail(
           book: controller.logBook,
           tasks: controller.tasks,
           day: day,
-          now: DateTime.now(),
-          todayView: controller.todayView,
+          now: today.day,
+          todayView: today,
+          savedUnfinished: controller.dayHistory?.forDay(day),
         );
 
         return SingleChildScrollView(
@@ -59,7 +60,7 @@ class AppDayDetail extends StatelessWidget {
                     ? _emptyCard(theme, '这天没有完成的事')
                     : _rowsCard(theme, [
                         for (final task in detail.completed)
-                          _taskRow(context, theme, task,
+                          _taskRow(context, theme, task.id, task.title,
                               time: task.completedAt, done: true),
                       ]),
               ),
@@ -73,7 +74,7 @@ class AppDayDetail extends StatelessWidget {
                         theme, detail.isToday ? '今天没有剩的' : '这天没有剩下的')
                     : _rowsCard(theme, [
                         for (final task in detail.unfinished)
-                          _taskRow(context, theme, task,
+                          _taskRow(context, theme, task.id, task.title,
                               time: task.deadline, done: false),
                       ]),
               ),
@@ -108,13 +109,18 @@ class AppDayDetail extends StatelessWidget {
             '日签',
             style: theme.textTheme.bodySmall?.copyWith(
               fontSize: 12,
-              color: muted,
+              fontWeight: FontWeight.w700,
+              color: theme.colorScheme.onSurface,
             ),
           ),
           const SizedBox(height: 6),
           InlineNote(
             initial: detail.note,
             placeholder: '写一句…',
+            placeholderStyle: TextStyle(
+              color: muted.withValues(alpha: 0.72),
+              fontWeight: FontWeight.w400,
+            ),
             maxLines: 3,
             style: TextStyle(
               fontSize: 17,
@@ -213,13 +219,14 @@ class AppDayDetail extends StatelessWidget {
   Widget _taskRow(
     BuildContext context,
     ThemeData theme,
-    Task task, {
+    String id,
+    String title, {
     DateTime? time,
     required bool done,
   }) {
     final muted = AppSurface.muted(theme);
     return InkWell(
-      onTap: () => onTaskTap(task),
+      onTap: () => onTaskTap(id),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(14, 10, 10, 10),
         child: Row(
@@ -241,7 +248,7 @@ class AppDayDetail extends StatelessWidget {
             const SizedBox(width: 10),
             Expanded(
               child: Text(
-                task.title,
+                title,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: theme.textTheme.bodyMedium?.copyWith(fontSize: 15),

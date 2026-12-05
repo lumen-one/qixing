@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:qixing/application/day_history.dart';
 import 'package:qixing/application/logbook_service.dart';
 import 'package:qixing/application/plan_service.dart';
 import 'package:qixing/application/task_service.dart';
@@ -12,6 +13,7 @@ import 'package:qixing/repository/memory_plan_repository.dart';
 import 'package:qixing/repository/memory_task_repository.dart';
 import 'package:qixing/scheduler/slack_scheduler.dart';
 import 'package:qixing/ui/app_controller.dart';
+import 'package:qixing/ui/app_format.dart';
 import 'package:qixing/ui/shells/android_shell.dart';
 import 'package:qixing/ui/shells/app_day.dart';
 import 'package:qixing/ui/shells/app_home.dart';
@@ -21,7 +23,10 @@ import 'test_app.dart';
 
 /// App 四屏（app-home.md）：首页 / 当天详情 / 月度回顾 / 设置。
 void main() {
-  Future<AppController> make({MemoryLogBookRepository? logBookRepo}) async {
+  Future<AppController> make({
+    MemoryLogBookRepository? logBookRepo,
+    DayHistory? dayHistory,
+  }) async {
     final controller = AppController(
       service: TaskService(
         repo: MemoryTaskRepository(),
@@ -29,6 +34,7 @@ void main() {
         workRule: WorkTimeRule.standard,
       ),
       taskDir: 'ignored',
+      dayHistory: dayHistory,
       logBookService: LogBookService(
         repo: logBookRepo ?? MemoryLogBookRepository(),
       ),
@@ -500,6 +506,37 @@ void main() {
     expect(rect.bottom, lessThanOrEqualTo(800));
   });
 
+  testWidgets('当天详情：日签标题加粗，空白提示弱化', (tester) async {
+    final controller = await make();
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(testApp(
+      home: Scaffold(
+        body: AppDayDetail(
+          controller: controller,
+          day: DateTime.now(),
+          onTaskTap: (_) {},
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    final label = find.text('日签');
+    final placeholder = find.text('写一句…');
+    final theme = Theme.of(tester.element(label));
+    final hintColor = theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.72);
+    expect(tester.widget<Text>(label).style!.fontWeight, FontWeight.w700);
+    expect(tester.widget<Text>(label).style!.color, theme.colorScheme.onSurface);
+    expect(tester.widget<Text>(placeholder).style!.fontWeight, FontWeight.w400);
+    expect(tester.widget<Text>(placeholder).style!.color, hintColor);
+
+    await tester.tap(placeholder);
+    await tester.pumpAndSettle();
+    final hint = tester.widget<TextField>(find.byType(TextField))
+        .decoration!.hintStyle!;
+    expect(hint.fontWeight, FontWeight.w400);
+    expect(hint.color, hintColor);
+  });
+
   testWidgets('当天详情：日签可改、完成与没做完、记录段都只读', (tester) async {
     final controller = await make();
     final now = DateTime.now();
@@ -518,7 +555,7 @@ void main() {
       type: TaskType.flex,
     );
 
-    Task? tapped;
+    String? tapped;
     await tester.pumpWidget(testApp(
       home: Scaffold(
         body: AppDayDetail(
@@ -539,7 +576,7 @@ void main() {
 
     await tester.tap(find.text('还没交的'));
     await tester.pumpAndSettle();
-    expect(tapped?.id, todo.id);
+    expect(tapped, todo.id);
 
     await tester.tap(find.text('今天一句'));
     await tester.pumpAndSettle();
@@ -628,6 +665,59 @@ void main() {
     expect(find.text('启行'), findsOneWidget);
   });
 
+  testWidgets('月度回顾：往月只有未完成快照时默认选中该日，可定位到首页', (tester) async {
+    final now = DateTime.now();
+    final day = DateTime(now.year, now.month - 1, 5);
+    final history = DayHistory(_StoredDayHistory({
+      day: [(id: 'gift', title: '准备回家礼物', deadline: null)],
+    }));
+    await history.load();
+    final controller = await make(dayHistory: history);
+    addTearDown(controller.dispose);
+    DateTime? located;
+    await tester.pumpWidget(testApp(
+      home: Scaffold(
+        body: AppMonthReview(
+          controller: controller,
+          initialMonth: day,
+          onLocateInHome: (date) => located = date,
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    final locate = find.text('在首页定位');
+    await tester.ensureVisible(locate);
+    await tester.pumpAndSettle();
+    await tester.tap(locate);
+    await tester.pumpAndSettle();
+    expect(located, day);
+  });
+
+  testWidgets('壳：只有未完成快照的历史日也能点进详情', (tester) async {
+    final yesterday = dayBefore(1);
+    final deadline = yesterday.add(const Duration(hours: 18));
+    final history = DayHistory(_StoredDayHistory({
+      yesterday: [(id: 'gift', title: '准备回家礼物', deadline: deadline)],
+    }));
+    await history.load();
+    final controller = await make(dayHistory: history);
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(testApp(home: AndroidShell(controller: controller)));
+    await tester.pumpAndSettle();
+
+    final row = find.text(
+      '${monthDayLabel(yesterday)} ${weekdayLabel(yesterday)}',
+    );
+    await tester.ensureVisible(row);
+    await tester.pumpAndSettle();
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+
+    expect(find.text('没做完的'), findsOneWidget);
+    expect(find.text('准备回家礼物'), findsOneWidget);
+  });
+
   testWidgets('壳：详情里点任务 → 面板打不开就留在原地提示', (tester) async {
     final controller = await make();
     final now = DateTime.now();
@@ -666,5 +756,19 @@ class _FailOnceLogBookRepository extends MemoryLogBookRepository {
       throw StateError('test write failure');
     }
     await super.save(book);
+  }
+}
+
+class _StoredDayHistory implements DayHistoryPort {
+  _StoredDayHistory(this.days);
+
+  final Map<DateTime, List<UnfinishedTask>> days;
+
+  @override
+  Future<Map<DateTime, List<UnfinishedTask>>> load() async => days;
+
+  @override
+  Future<void> save(DateTime day, List<UnfinishedTask> tasks) async {
+    days[day] = tasks;
   }
 }
