@@ -226,6 +226,16 @@ void main() {
 
       final field = find.byType(TextField);
       final timeButton = find.widgetWithIcon(TextButton, Icons.schedule);
+
+      Future<void> dismissPicker() async {
+        if (type == TaskType.fixed) {
+          await tester.tapAt(const Offset(12, 12));
+        } else {
+          sendOverlayCall(const MethodCall('panelBack'));
+        }
+        await tester.pumpAndSettle();
+      }
+
       await tester.enterText(field, '写落地页');
       await tester.tap(find.byTooltip('归到支线'));
       await tester.pumpAndSettle();
@@ -267,11 +277,9 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(day);
       await tester.pumpAndSettle();
-      sendOverlayCall(const MethodCall('panelBack'));
-      await tester.pumpAndSettle();
+      await dismissPicker();
       expect(typeControl, findsOneWidget);
-      sendOverlayCall(const MethodCall('panelBack'));
-      await tester.pumpAndSettle();
+      await dismissPicker();
       expect(confirmed, findsOneWidget);
       expect(tester.widget<TextField>(field).controller?.text, '写落地页');
       expect(tester.widget<TextField>(field).focusNode?.hasFocus, isTrue);
