@@ -14,8 +14,7 @@ import '../widgets/task_actions.dart';
 /// 一条支线一张文件夹卡片，里面是**真实任务**：勾一下就是完成那个任务，点行开
 /// 详情卡、长按出条目菜单。与编排同页不同源——这里加一条，时间轴上不出现。
 ///
-/// 已完成的行沉到卡片末尾（弱化），取消勾选自动回到原来的位置：文件里只存一个
-/// 全序，渲染时分两段，所以"回去"不需要记下标。
+/// 已完成的任务隐藏，保留引用以便撤销完成后重新显示。
 class BranchBoard extends StatefulWidget {
   final AppController controller;
 
@@ -78,9 +77,8 @@ class _BranchBoardState extends State<BranchBoard> {
   Widget _card(ThemeData theme, int index) {
     final branch = _branches[index];
     final rows = _rowsOf(index);
-    final done = rows.where((r) => r.done).length;
+    final pendingCount = rows.where((row) => !row.done).length;
     final collapsed = !_expanded.contains(index);
-    final allDone = rows.isNotEmpty && done == rows.length;
 
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
@@ -117,18 +115,14 @@ class _BranchBoardState extends State<BranchBoard> {
                           ?.copyWith(fontWeight: FontWeight.w600),
                     ),
                   ),
-                  if (rows.isNotEmpty)
-                    Text(
-                      '$done/${rows.length}',
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: allDone
-                            ? AppColors.accent
-                            : theme.colorScheme.onSurfaceVariant,
-                        fontWeight:
-                            allDone ? FontWeight.w700 : FontWeight.w600,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
+                  Text(
+                    '$pendingCount 项',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                      fontWeight: FontWeight.w600,
+                      fontFeatures: const [FontFeature.tabularFigures()],
                     ),
+                  ),
                   const SizedBox(width: 2),
                   Icon(
                     collapsed ? Icons.expand_more : Icons.expand_less,
@@ -154,8 +148,8 @@ class _BranchBoardState extends State<BranchBoard> {
                   ),
                 ),
               )
-            else
-              _rowList(theme, index, rows),
+            else if (pendingCount > 0)
+              _rowList(theme, index, rows, pendingCount),
             _addingFor == index
                 ? _candidateBox(theme, index)
                 : _addTaskRow(theme, index),
@@ -169,7 +163,7 @@ class _BranchBoardState extends State<BranchBoard> {
         if (!_expanded.remove(index)) _expanded.add(index);
       });
 
-  /// 两段渲染：未完成（含失效引用）在前、已完成在后，各段内保持文件里的行序。
+  /// 未完成条目（含失效引用）在前，隐藏的已完成引用留给拖动写回。
   List<_Row> _rowsOf(int index) {
     final pending = <_Row>[];
     final done = <_Row>[];
@@ -184,29 +178,26 @@ class _BranchBoardState extends State<BranchBoard> {
     return [...pending, ...done];
   }
 
-  Widget _rowList(ThemeData theme, int index, List<_Row> rows) {
-    final pendingCount = rows.where((r) => !r.done).length;
+  Widget _rowList(ThemeData theme, int index, List<_Row> rows, int pendingCount) {
     return ReorderableListView.builder(
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
       buildDefaultDragHandles: false,
       // newIndex 已按"移除旧位"调整好，直接就是落点（同今日页的挂起组）。
       onReorderItem: (from, to) => _reorder(index, rows, pendingCount, from, to),
-      itemCount: rows.length,
+      itemCount: pendingCount,
       itemBuilder: (context, i) => Column(
         key: ObjectKey(rows[i].entry),
         mainAxisSize: MainAxisSize.min,
         children: [
-          _taskRow(theme, index, rows[i],
-              // 已完成的沉底区不参与拖动：它们的顺序由状态决定。
-              gripIndex: i < pendingCount ? i : null),
+          _taskRow(theme, index, rows[i], gripIndex: i),
         ],
       ),
     );
   }
 
   Widget _taskRow(ThemeData theme, int index, _Row row,
-      {required int? gripIndex}) {
+      {required int gripIndex}) {
     final hint = theme.colorScheme.onSurfaceVariant;
     final task = row.task;
 
@@ -241,8 +232,7 @@ class _BranchBoardState extends State<BranchBoard> {
     }
 
     final overdue = task.deadline != null &&
-        task.deadline!.isBefore(DateTime.now()) &&
-        !task.isCompleted;
+        task.deadline!.isBefore(DateTime.now());
     final due = branchDueLabel(context, task, DateTime.now());
     final rowWidget = InkWell(
       // 点行 = 只读详情卡；改期、推迟、废弃在长按菜单里（详情卡已不带动作）。
@@ -258,10 +248,10 @@ class _BranchBoardState extends State<BranchBoard> {
         child: Row(
           children: [
             Checkbox(
-              value: task.isCompleted,
+              value: false,
               visualDensity: VisualDensity.compact,
               materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              onChanged: (v) => _toggleDone(task, v == true),
+              onChanged: (_) => widget.controller.complete(task.id),
             ),
             const SizedBox(width: 2),
             Expanded(
@@ -269,11 +259,7 @@ class _BranchBoardState extends State<BranchBoard> {
                 task.title,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: task.isCompleted ? hint.withValues(alpha: 0.6) : null,
-                  decoration:
-                      task.isCompleted ? TextDecoration.lineThrough : null,
-                ),
+                style: theme.textTheme.bodyMedium,
               ),
             ),
             if (overdue)
@@ -300,28 +286,19 @@ class _BranchBoardState extends State<BranchBoard> {
                   ),
                 ),
               ),
-            if (gripIndex != null)
-              Padding(
-                padding: const EdgeInsets.only(left: 4),
-                child: ReorderableDragStartListener(
-                  index: gripIndex,
-                  child: Icon(Icons.drag_handle,
-                      size: 16, color: hint.withValues(alpha: 0.55)),
-                ),
+            Padding(
+              padding: const EdgeInsets.only(left: 4),
+              child: ReorderableDragStartListener(
+                index: gripIndex,
+                child: Icon(Icons.drag_handle,
+                    size: 16, color: hint.withValues(alpha: 0.55)),
               ),
+            ),
           ],
         ),
       ),
     );
     return rowWidget;
-  }
-
-  Future<void> _toggleDone(Task task, bool done) async {
-    if (done) {
-      await widget.controller.complete(task.id);
-    } else {
-      await widget.controller.reopenTask(task.id);
-    }
   }
 
   /// 拖动落位：只动未完成那一段，已完成那几条接在后面原样写回。

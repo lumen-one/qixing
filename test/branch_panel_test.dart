@@ -14,7 +14,7 @@ import 'package:qixing/ui/panels/plan_panel.dart';
 import 'package:qixing/ui/panels/today_panel.dart';
 import 'package:qixing/ui/widgets/task_selection.dart';
 
-/// 支线（§6.12）：入口、卡片渲染、勾完沉底。
+/// 支线（§6.12）：入口、卡片渲染、勾完隐藏。
 void main() {
   final day = DateTime(2026, 10, 22);
 
@@ -76,10 +76,11 @@ void main() {
 
     expect(c.branches.single.name, '校招');
     expect(find.text('校招'), findsOneWidget);
+    expect(find.text('0 项'), findsOneWidget);
     expect(find.text('空文件夹'), findsOneWidget);
   });
 
-  testWidgets('行是任务本身：勾一下就完成，划掉的沉到卡片末尾', (tester) async {
+  testWidgets('勾选隐藏任务并减少项目数，撤销完成后恢复', (tester) async {
     final (c, tasks) = await makeController(branches: [Branch(name: 'A')]);
     final first = await tasks.createTask(title: '第一件');
     final second = await tasks.createTask(title: '第二件');
@@ -87,8 +88,8 @@ void main() {
     await c.addTaskToBranch(0, second.id);
     await pumpOverlay(tester, c);
 
-    // 默认收起（§6.12）：卡片头挂着进度，里面的行不摆出来。
-    expect(find.text('0/2'), findsOneWidget);
+    // 默认收起时，卡片头也显示展开后可见的项目数。
+    expect(find.text('2 项'), findsOneWidget);
     expect(find.text('第一件'), findsNothing);
     await tester.tap(find.text('A'));
     await tester.pumpAndSettle();
@@ -101,10 +102,27 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(tasks.byId(first.id)!.isCompleted, isTrue);
-    expect(find.text('1/2'), findsOneWidget);
-    // 已完成沉底：第一件跑到第二件下面。
+    expect(find.text('1 项'), findsOneWidget);
+    expect(find.text('第一件'), findsNothing);
+    expect(find.text('第二件'), findsOneWidget);
+
+    await tester.tap(find.byType(Checkbox));
+    await tester.pumpAndSettle();
+    expect(find.text('0 项'), findsOneWidget);
+    expect(find.text('第二件'), findsNothing);
+    expect(find.byType(Checkbox), findsNothing);
+    expect(find.text('添加任务'), findsOneWidget);
+
+    await c.reopenTask(first.id);
+    await tester.pumpAndSettle();
+    expect(find.text('第一件'), findsOneWidget);
+    expect(find.text('1 项'), findsOneWidget);
+
+    await c.reopenTask(second.id);
+    await tester.pumpAndSettle();
+    expect(find.text('2 项'), findsOneWidget);
     expect(tester.getTopLeft(find.text('第一件')).dy,
-        greaterThan(tester.getTopLeft(find.text('第二件')).dy));
+        lessThan(tester.getTopLeft(find.text('第二件')).dy));
   });
 
   testWidgets('候选只列清单与池子里的任务，落一条就进支线', (tester) async {

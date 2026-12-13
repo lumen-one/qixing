@@ -82,7 +82,7 @@ class BranchService {
       });
 
   /// 整段重写（拖动改顺序走这里：一次落盘 + 一次通知）。**不排序**——拖出来的
-  /// 就是顺序；已完成的沉底由界面分两段渲染，不改文件里的行序。
+  /// 就是顺序；界面隐藏已完成的任务，保留文件里的引用。
   Future<void> setEntries(int index, List<BranchEntry> entries) =>
       _mutate((list) {
         if (index < 0 || index >= list.length) return list;
