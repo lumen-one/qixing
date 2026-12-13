@@ -19,7 +19,7 @@ void main() {
         body: QuickNoteLayer(
           // 从右侧边缘的落点起飞（模拟停靠右边时的松手位置）。
           origin: const Offset(360, 400),
-          onSubmit: (title, _) async {
+          onSubmit: (title, _, _) async {
             await onSubmit(title);
             return null;
           },
@@ -36,13 +36,27 @@ void main() {
   testWidgets('方块先滑到屏幕中央，动画放完才挂输入框', (tester) async {
     await pumpLayer(tester, onSubmit: (_) async {}, onClose: () {});
 
-    // 动画结束后输入框落在屏幕正中（取组件自己看到的 MediaQuery——测试环境的
-    // surface 尺寸与实际窗口尺寸不一致，不能拿 Scaffold 的尺寸当参照）。
+    // 动画结束后，输入框落在宿主实际给的区域正中。
     expect(find.byType(TextField), findsOneWidget);
-    final mq = MediaQuery.of(tester.element(find.byType(QuickNoteLayer)));
+    final center = tester.getCenter(find.byType(Scaffold));
     final bar = tester.getRect(find.byType(TextField));
-    expect(bar.center.dx, closeTo(mq.size.width / 2, 24));
-    expect(bar.center.dy, closeTo(mq.size.height / 2, 24));
+    expect(bar.center.dx, closeTo(center.dx, 24));
+    expect(bar.center.dy, closeTo(center.dy, 24));
+  });
+
+  testWidgets('键盘弹出后，时间按钮仍在输入条左下方', (tester) async {
+    await pumpLayer(tester, onSubmit: (_) async {}, onClose: () {});
+    tester.view.viewInsets = FakeViewPadding(
+      bottom: 650 * tester.view.devicePixelRatio,
+    );
+    addTearDown(tester.view.resetViewInsets);
+    await tester.pumpAndSettle();
+
+    final field = tester.getRect(find.byType(TextField));
+    final button = tester.getRect(find.widgetWithText(TextButton, '设置时间'));
+    expect(button.top, greaterThan(field.bottom));
+    expect(button.center.dx, lessThan(field.center.dx));
+    expect(button.bottom, lessThanOrEqualTo(150));
   });
 
   testWidgets('回车提交：交给 onSubmit、清空输入、留在原位', (tester) async {

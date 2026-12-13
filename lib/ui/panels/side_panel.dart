@@ -6,10 +6,13 @@ import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 
 import '../../application/settings.dart';
+import '../../domain/task.dart';
 import '../app_controller.dart';
+import '../dialogs/quick_note_schedule.dart';
 import '../motion.dart';
 import '../panel_pages.dart';
 import '../theme.dart';
+import '../time_format.dart';
 import '../widgets/panel_dock.dart';
 import '../widgets/task_selection.dart';
 import 'notes_panel.dart';
@@ -784,7 +787,11 @@ class QuickNoteLayer extends StatefulWidget {
   final List<String>? branchNames;
 
   /// 返回任务已保存后的归入失败提示，完整成功时返回 null。
-  final Future<String?> Function(String, ({int index, String name})?) onSubmit;
+  final Future<String?> Function(
+    String title,
+    ({int index, String name})? branch,
+    QuickNoteSchedule schedule,
+  ) onSubmit;
   final VoidCallback onClose;
 
   const QuickNoteLayer({
@@ -805,6 +812,11 @@ class _QuickNoteLayerState extends State<QuickNoteLayer>
   /// 方块 52dp；展开后是这条胶囊输入框。
   static const double _box = 52;
   static const double _maxBarWidth = 360;
+  static const double _scheduleGap = 4;
+  static const QuickNoteSchedule _unscheduled = (
+    type: TaskType.flex,
+    deadline: null,
+  );
 
   late final AnimationController _ctrl;
   final TextEditingController _text = TextEditingController();
@@ -816,6 +828,8 @@ class _QuickNoteLayerState extends State<QuickNoteLayer>
   bool _justSent = false;
   bool _submitting = false;
   bool _pickerOpen = false;
+  bool _editingSchedule = false;
+  QuickNoteSchedule _schedule = _unscheduled;
   ({int index, String name})? _branch;
   String? _submitMessage;
   Timer? _checkTimer;
@@ -855,7 +869,7 @@ class _QuickNoteLayerState extends State<QuickNoteLayer>
   Future<void> _submit() async {
     final draft = _text.text;
     final title = draft.trim();
-    if (title.isEmpty || _submitting) return;
+    if (title.isEmpty || _submitting || _editingSchedule) return;
     _checkTimer?.cancel();
     setState(() {
       _submitting = true;
@@ -865,7 +879,7 @@ class _QuickNoteLayerState extends State<QuickNoteLayer>
     });
     String? message;
     try {
-      message = await widget.onSubmit(title, _branch);
+      message = await widget.onSubmit(title, _branch, _schedule);
     } catch (error) {
       debugPrint('快记保存失败：${error.runtimeType}');
       if (!mounted) return;
@@ -880,6 +894,7 @@ class _QuickNoteLayerState extends State<QuickNoteLayer>
     setState(() {
       _submitting = false;
       _branch = null;
+      _schedule = _unscheduled;
       _submitMessage = message;
       _justSent = message == null;
     });
@@ -891,25 +906,51 @@ class _QuickNoteLayerState extends State<QuickNoteLayer>
     _focus.requestFocus();
   }
 
+  Future<void> _editSchedule() async {
+    if (_submitting || _editingSchedule) return;
+    setState(() {
+      _editingSchedule = true;
+      _pickerOpen = false;
+    });
+    _focus.unfocus();
+    final picked = await pickQuickNoteSchedule(context, _schedule);
+    if (!mounted) return;
+    setState(() {
+      _editingSchedule = false;
+      _schedule = picked ?? _schedule;
+    });
+    _focus.requestFocus();
+  }
+
   @override
   Widget build(BuildContext context) {
-    final mq = MediaQuery.of(context);
-    // 键盘弹出时窗口被 ADJUST_RESIZE 缩小，这里的中心自然落到"键盘上方那块"的
-    // 中间——小屏上也不会被键盘压住。
-    final center = Offset(mq.size.width / 2, mq.size.height / 2);
-    final insetX = math.min(_box / 2, center.dx);
-    final insetY = math.min(_box / 2, center.dy);
+    return LayoutBuilder(
+      builder: (context, constraints) => _buildAtSize(constraints.biggest),
+    );
+  }
+
+  Widget _buildAtSize(Size size) {
+    final padding = MediaQuery.paddingOf(context);
+    // 用键盘上方实际剩余的高度定位，矮屏时给输入条下方的时间按钮留位置。
+    final insetX = math.min(_box / 2, size.width / 2);
+    final insetY = math.min(_box / 2, size.height / 2);
+    final belowBar = padding.bottom + _scheduleGap + kMinInteractiveDimension;
+    final center = Offset(
+      size.width / 2,
+      math.min(
+        size.height / 2,
+        math.max(insetY, size.height - _box / 2 - belowBar),
+      ),
+    );
     final origin = Offset(
-      widget.origin.dx.clamp(insetX, mq.size.width - insetX),
-      widget.origin.dy.clamp(insetY, mq.size.height - insetY),
+      widget.origin.dx.clamp(insetX, size.width - insetX),
+      widget.origin.dy.clamp(insetY, size.height - insetY),
     );
     final theme = Theme.of(context);
     final fieldColor = theme.cardTheme.color ?? theme.colorScheme.surface;
-    final barWidth =
-        math.min(_maxBarWidth, math.max(_box, mq.size.width - 48));
+    final barWidth = math.min(_maxBarWidth, math.max(_box, size.width - 48));
     final aboveBar = center.dy - _box / 2 - 8;
-    final availableHeight =
-        (aboveBar - mq.padding.top - 8).clamp(0.0, 240.0);
+    final availableHeight = (aboveBar - padding.top - 8).clamp(0.0, 240.0);
 
     return Stack(
       children: [
@@ -975,6 +1016,16 @@ class _QuickNoteLayerState extends State<QuickNoteLayer>
             );
           },
         ),
+        if (_expanded)
+          Positioned(
+            left: center.dx - barWidth / 2,
+            top: center.dy + _box / 2 + _scheduleGap,
+            width: barWidth,
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: TextFieldTapRegion(child: _buildScheduleButton()),
+            ),
+          ),
         if (_expanded &&
             availableHeight > 0 &&
             (_pickerOpen || _submitMessage != null || _branch != null))
@@ -1015,6 +1066,25 @@ class _QuickNoteLayerState extends State<QuickNoteLayer>
   Widget _buildBlock() => const Center(
         child: Icon(Icons.add, size: 26, color: Color(0x8A000000)),
       );
+
+  Widget _buildScheduleButton() {
+    final deadline = _schedule.deadline;
+    final kind = _schedule.type == TaskType.fixed ? '开始' : '截止';
+    final label = deadline == null
+        ? '设置时间'
+        : '$kind ${fmtDateTime(context, deadline)}';
+    final theme = Theme.of(context);
+    return Material(
+      color: theme.cardTheme.color ?? theme.colorScheme.surface,
+      shape: const StadiumBorder(),
+      elevation: 6,
+      child: TextButton.icon(
+        onPressed: _submitting || _editingSchedule ? null : _editSchedule,
+        icon: const Icon(Icons.schedule, size: 18),
+        label: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+      ),
+    );
+  }
 
   Widget _buildField() {
     return Row(

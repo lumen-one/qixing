@@ -5,6 +5,7 @@ import 'package:flutter/physics.dart';
 
 import '../app_controller.dart';
 import '../dialogs/calendar_dialog.dart';
+import '../dialogs/quick_note_schedule.dart';
 import '../motion.dart';
 import '../panel_pages.dart';
 import '../panels/side_panel.dart';
@@ -366,10 +367,17 @@ class _OverlayPanelShellState extends State<OverlayPanelShell>
     }
   }
 
-  /// 先保存三无任务，成功后再把它的 id 挂到所选支线。
+  /// 先保存任务，成功后再把它的 id 挂到所选支线。
   Future<String?> _quickSubmit(
-      String title, ({int index, String name})? branch) async {
-    final task = await _c.createTask(title: title);
+    String title,
+    ({int index, String name})? branch,
+    QuickNoteSchedule schedule,
+  ) async {
+    final task = await _c.createTask(
+      title: title,
+      type: schedule.type,
+      deadline: schedule.deadline,
+    );
     if (_c.service.persistFailures
         .any((failure) => failure.startsWith('${task.id}:'))) {
       throw StateError('快记任务未能落盘');

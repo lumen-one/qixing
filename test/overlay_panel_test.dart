@@ -210,6 +210,130 @@ void main() {
     expect(branches.branches.single.entries.single.taskId, task.id);
   });
 
+  for (final (type, label, hour) in [
+    (TaskType.flex, '截止', 18),
+    (TaskType.fixed, '开始', 12),
+  ]) {
+    testWidgets('快记可选择日期和时刻后保存$label型任务', (tester) async {
+      final branches = BranchService(repo: MemoryBranchRepository());
+      await branches.addBranch('副业');
+      final controller = makeController(branchService: branches);
+      await tester.pumpWidget(MaterialApp(
+        home: OverlayPanelShell(controller: controller, bridge: OverlayBridge()),
+      ));
+      sendOverlayCall(const MethodCall('quickNoteOpen', {'x': 750, 'y': 240}));
+      await tester.pumpAndSettle();
+
+      final field = find.byType(TextField);
+      final timeButton = find.widgetWithIcon(TextButton, Icons.schedule);
+      await tester.enterText(field, '写落地页');
+      await tester.tap(find.byTooltip('归到支线'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('副业'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(timeButton);
+      await tester.pumpAndSettle();
+      final typeControl = find.byType(SegmentedButton<TaskType>);
+      expect(
+        tester.widget<SegmentedButton<TaskType>>(typeControl).selected,
+        {TaskType.flex},
+      );
+      await tester.tap(find.text('$label型'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithIcon(IconButton, Icons.chevron_right));
+      await tester.pumpAndSettle();
+      final today = DateTime.now();
+      final wanted = DateTime(today.year, today.month + 1, 10, hour, 5);
+      final day = find.byKey(
+        ValueKey('day-${wanted.year}-${wanted.month}-${wanted.day}'),
+      );
+      await tester.tap(day);
+      await tester.pumpAndSettle();
+      final minuteWheel = tester.widget<ListWheelScrollView>(
+        find.byType(ListWheelScrollView).at(1),
+      );
+      (minuteWheel.controller! as FixedExtentScrollController).jumpToItem(1);
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, '确定'));
+      await tester.pumpAndSettle();
+
+      final confirmed = find.textContaining('$label ${wanted.month}-10');
+      expect(confirmed, findsOneWidget);
+      expect(controller.service.tasks, isEmpty);
+      await tester.tap(timeButton);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(type == TaskType.fixed ? '截止型' : '开始型'));
+      await tester.pumpAndSettle();
+      await tester.tap(day);
+      await tester.pumpAndSettle();
+      sendOverlayCall(const MethodCall('panelBack'));
+      await tester.pumpAndSettle();
+      expect(typeControl, findsOneWidget);
+      sendOverlayCall(const MethodCall('panelBack'));
+      await tester.pumpAndSettle();
+      expect(confirmed, findsOneWidget);
+      expect(tester.widget<TextField>(field).controller?.text, '写落地页');
+      expect(tester.widget<TextField>(field).focusNode?.hasFocus, isTrue);
+      expect(find.text('归到：副业'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('保存'));
+      await tester.pumpAndSettle();
+      final task = controller.service.tasks.single;
+      expect(task.type, type);
+      expect(task.deadline, wanted);
+      expect(controller.poolView.plan.map((task) => task.id), [task.id]);
+      expect(branches.branches.single.entries.single.taskId, task.id);
+      expect(find.text('设置时间'), findsOneWidget);
+
+      await tester.enterText(field, '再记一条');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      final next = controller.service.tasks.last;
+      expect(next.deadline, isNull);
+      expect(next.type, TaskType.flex);
+      expect(next.isLongTerm, isTrue);
+    });
+  }
+
+  testWidgets('快记可清除已选的时间并保存为散件', (tester) async {
+    final controller = makeController();
+    await tester.pumpWidget(MaterialApp(
+      home: OverlayPanelShell(controller: controller, bridge: OverlayBridge()),
+    ));
+    sendOverlayCall(const MethodCall('quickNoteOpen', {'x': 750, 'y': 240}));
+    await tester.pumpAndSettle();
+
+    final field = find.byType(TextField);
+    final timeButton = find.widgetWithIcon(TextButton, Icons.schedule);
+    await tester.enterText(field, '写落地页');
+    await tester.tap(timeButton);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('开始型'));
+    await tester.pumpAndSettle();
+    final today = DateTime.now();
+    await tester.tap(find.byKey(ValueKey('day-${today.year}-${today.month}-1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, '确定'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('开始 '), findsOneWidget);
+
+    await tester.tap(timeButton);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('不排期'));
+    await tester.pumpAndSettle();
+    expect(find.text('设置时间'), findsOneWidget);
+    expect(tester.widget<TextField>(field).controller?.text, '写落地页');
+
+    await tester.tap(find.byTooltip('保存'));
+    await tester.pumpAndSettle();
+    final task = controller.service.tasks.single;
+    expect(task.type, TaskType.flex);
+    expect(task.deadline, isNull);
+    expect(task.isLongTerm, isTrue);
+    expect(controller.poolView.plan, isEmpty);
+  });
+
   testWidgets('展开：渲染今日清单面板（与应用内共用同一份 SidePanel）', (tester) async {
     final controller = makeController();
     await tester.pumpWidget(MaterialApp(
