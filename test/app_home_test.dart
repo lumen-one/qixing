@@ -173,18 +173,42 @@ void main() {
     expect(opened, end);
   });
 
-  testWidgets('段内没有可展开的行：显示跨度，不给折叠箭头', (tester) async {
+  testWidgets('段内没有可展开的行：天数紧跟日期，不给折叠箭头', (tester) async {
     final controller = await make();
+    final start = dayBefore(3);
+    final end = dayBefore(2);
     await controller.addLog(
-      start: dayBefore(3),
-      end: dayBefore(2),
+      start: start,
+      end: end,
       text: '只圈了日期',
     );
     await pumpHome(tester, controller);
+    await tester.binding.setSurfaceSize(const Size(360, 800));
+    await tester.pumpAndSettle();
 
     expect(find.text('只圈了日期'), findsOneWidget);
-    expect(find.text('共 2 天'), findsOneWidget);
+    final dayCount = find.text('共 2 天');
+    final range = segmentRange(LogSegment.range(start: start, end: end));
+    final title = find.ancestor(
+      of: dayCount,
+      matching: find.byWidgetPredicate(
+        (widget) =>
+            widget is Text &&
+            widget.textSpan?.toPlainText(includePlaceholders: false) == range,
+      ),
+    );
+    expect(title, findsOneWidget);
+    final countStyle = tester.widget<Text>(dayCount).style!;
+    final dateStyle = tester.widget<Text>(title).style!;
+    expect(countStyle.fontSize, lessThan(dateStyle.fontSize!));
+    expect(countStyle.fontWeight!.index, lessThan(dateStyle.fontWeight!.index));
     expect(find.byIcon(Icons.expand_more), findsNothing);
+
+    final normalHeight = tester.getRect(dayCount).height;
+    tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpAndSettle();
+    expect(tester.getRect(dayCount).height, closeTo(normalHeight * 1.5, 1));
   });
 
   testWidgets('段内那天的完成件收进段卡：默认收起，展开后点行去当天详情', (tester) async {

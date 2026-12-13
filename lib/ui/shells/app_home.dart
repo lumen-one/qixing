@@ -733,6 +733,11 @@ class _AppHomeState extends State<AppHome> with TickerProviderStateMixin {
 
   Widget _segmentItem(ThemeData theme, TimelineSegment item) {
     final muted = AppSurface.muted(theme);
+    final dayCountStyle = theme.textTheme.bodySmall?.copyWith(
+      fontSize: 11,
+      fontWeight: FontWeight.w300,
+      color: muted,
+    );
     final key = _itemKey(item);
     final expanded = _expanded.contains(key);
     final hasRows = item.hasRows;
@@ -758,8 +763,26 @@ class _AppHomeState extends State<AppHome> with TickerProviderStateMixin {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  segmentRange(item.segment),
+                Text.rich(
+                  TextSpan(
+                    text: segmentRange(item.segment),
+                    children: [
+                      WidgetSpan(
+                        alignment: PlaceholderAlignment.baseline,
+                        baseline: TextBaseline.alphabetic,
+                        style: dayCountStyle,
+                        child: Padding(
+                          padding: const EdgeInsetsDirectional.only(start: 4),
+                          child: Text(
+                            '共 ${item.segment.dayCount} 天',
+                            // WidgetSpan 已按系统字号缩放整个内联组件。
+                            textScaler: TextScaler.noScaling,
+                            style: dayCountStyle,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                   style: theme.textTheme.bodyLarge?.copyWith(
                     fontSize: 16,
                     fontWeight: FontWeight.w700,
@@ -782,27 +805,16 @@ class _AppHomeState extends State<AppHome> with TickerProviderStateMixin {
               ],
             ),
           ),
-          const SizedBox(width: 8),
-          Padding(
-            padding: const EdgeInsets.only(top: 2),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  '共 ${item.segment.dayCount} 天',
-                  style: theme.textTheme.bodySmall
-                      ?.copyWith(fontSize: 12, color: muted),
-                ),
-                if (hasRows)
-                  AnimatedRotation(
-                    turns: expanded ? 0.5 : 0,
-                    duration: Motion.quick,
-                    curve: Motion.standard,
-                    child: Icon(Icons.expand_more, size: 18, color: muted),
-                  ),
-              ],
+          if (hasRows)
+            Padding(
+              padding: const EdgeInsetsDirectional.only(start: 8, top: 2),
+              child: AnimatedRotation(
+                turns: expanded ? 0.5 : 0,
+                duration: Motion.quick,
+                curve: Motion.standard,
+                child: Icon(Icons.expand_more, size: 18, color: muted),
+              ),
             ),
-          ),
         ],
       ),
     );
