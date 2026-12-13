@@ -12,9 +12,8 @@ import '../widgets/task_tile.dart';
 /// **下拉进回收站**（[panels/trash.md](../../../docs/panels/trash.md)）：与今日页
 /// 翻编排、灵感页翻速记同一条手势——滚到顶之后继续往下拉，才翻出回收站覆盖页。
 ///
-/// 分组查询在 application 层（`buildCompletedView`），这里只消费结果——UI 不含
-/// 逻辑，与今日页/任务池同规则。与调度模式三档无关：存档不参与排序。
-class CompletedPanel extends StatelessWidget {
+/// 分组和排序由 `buildCompletedView` 提供，折叠状态由页面管理。
+class CompletedPanel extends StatefulWidget {
   final AppController controller;
   final TaskSelection selection;
 
@@ -25,6 +24,17 @@ class CompletedPanel extends StatelessWidget {
   });
 
   @override
+  State<CompletedPanel> createState() => _CompletedPanelState();
+}
+
+class _CompletedPanelState extends State<CompletedPanel> {
+  static const _earlierPreviewCount = 5;
+  bool _earlierExpanded = false;
+
+  AppController get controller => widget.controller;
+  TaskSelection get selection => widget.selection;
+
+  @override
   Widget build(BuildContext context) => AnimatedBuilder(
         animation: selection,
         builder: (context, _) => _build(context),
@@ -33,6 +43,11 @@ class CompletedPanel extends StatelessWidget {
   Widget _build(BuildContext context) {
     final view = controller.completedView;
     final abandoned = controller.abandonedTasks;
+    final earlierRemainder = view.earlier.skip(_earlierPreviewCount);
+    final focusedTaskId = controller.focusedTaskId;
+    final focusInRemainder = focusedTaskId != null &&
+        earlierRemainder.any((task) => task.id == focusedTaskId);
+    final earlierExpanded = _earlierExpanded || focusInRemainder;
 
     return _withTrashPull(ListView(
       // 空态和内容不足一屏时也能下拉打开回收站。
@@ -54,7 +69,31 @@ class CompletedPanel extends StatelessWidget {
         ],
         if (view.earlier.isNotEmpty) ...[
           const _GroupHeader('更早'),
-          for (final t in view.earlier) _tile(context, t),
+          for (final t in view.earlier.take(_earlierPreviewCount))
+            _tile(context, t),
+          if (earlierRemainder.isNotEmpty)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Padding(
+                padding: const EdgeInsets.only(left: 18),
+                child: TextButton.icon(
+                  icon: Icon(
+                    earlierExpanded ? Icons.expand_less : Icons.expand_more,
+                  ),
+                  label: Text(
+                    earlierExpanded
+                        ? '收起'
+                        : '展开其余 ${view.earlier.length - _earlierPreviewCount} 条',
+                  ),
+                  onPressed: () {
+                    setState(() => _earlierExpanded = !earlierExpanded);
+                    if (focusInRemainder) controller.clearFocus();
+                  },
+                ),
+              ),
+            ),
+          if (earlierExpanded)
+            for (final t in earlierRemainder) _tile(context, t),
         ],
         const _GroupHeader('废弃'),
         if (abandoned.isEmpty)
